@@ -165,7 +165,7 @@ docs: tools
 # Hugo builds only the docs site, so it isn't in .mise.toml, which every CI
 # job installs. mise exec downloads this version on first use. Renovate
 # updates it.
-HUGO_VERSION ?= 0.170.1
+HUGO_VERSION ?= 0.171.0
 HUGO = mise exec hugo@$(HUGO_VERSION) -- hugo
 HUGO_ARGS ?=
 
