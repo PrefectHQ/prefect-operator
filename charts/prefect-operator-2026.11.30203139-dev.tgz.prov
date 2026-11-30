@@ -1,0 +1,50 @@
+-----BEGIN PGP SIGNED MESSAGE-----
+Hash: SHA512
+
+apiVersion: v2
+appVersion: 121d84c
+dependencies:
+- - name: common
+  repository: https://charts.bitnami.com/bitnami
+  tags:
+  - bitnami-common
+  version: 2.41.0
+description: Prefect Operator application bundle
+home: https://github.com/PrefectHQ
+kubeVersion: '>=1.30.0-0'
+maintainers:
+- - email: jamie@prefect.io
+  name: jamiezieziula
+- - email: jimi@prefect.io
+  name: jimid27
+- - email: edward@prefect.io
+  name: parkedwards
+- - email: mitchell@prefect.io
+  name: mitchnielsen
+name: prefect-operator
+sources:
+- - https://github.com/PrefectHQ/prefect-operator
+type: application
+version: 2026.11.30203139-dev
+
+...
+files:
+  prefect-operator-2026.11.30203139-dev.tgz: sha256:4cc3deaea3c8dca8d5032112b573f876200c6435950a82b414ee932e65788447
+
+-----BEGIN PGP SIGNATURE-----
+
+wsG5BAEBCgBtBYJrDd0zCRCNvdpwdMQMakUUAAAAAAAcACBzYWx0QG5vdGF0aW9u
+cy5vcGVucGdwanMub3JnNRktG4jXRkzi7DUwK8DCv1KvtOPha8abLg8Y/M5w99wW
+IQQGKqLP77KgLVSXW1KNvdpwdMQMagAAUIQP+gO3tqwbdLEaQdGfuDTr6zk5PVN+
+F/Y8XeOnHhgzH3+grlNn/68frIIgY6DxA5m4tdXWW3wahZNIjQ00QUNgHdZuPb9M
+DNThHHn0iqZqNuQAjc42ZSPE+NOcembjYbD+5ZoRUlTkPoiLTBJo5g3rntz9jV2F
+eP2OOZWDyzlRPO29EYfgnFWQBYgNRYWLOJZo0OlyhICgtTXLEeJPvGJYihj8JcxJ
+TtFEj5eToM2GZRJmscKfXrTs/UHdwLUv/BZ5o9Sny/N0jLn6KRd6n9RpAjTKZH6G
+YzB9SINjQLhk7k4x0y7r5D9c8UMIjaUsiZyhDth+6nvQyzvKCUG0Uo7/pJFdScGq
+c46d8tpF4x8Hhre4I4j4Uozli5z+eJweUP4dAKfvYgojQr28SSYKcWRTM8EaMryZ
+rryxm5UnI345YU57h67jdf9smF9RTGMhj7DnwlxiWYvBmKF7sECAB3oV08mKmqZ/
+icmakAL0dFJoRj8xDgPM9LjxfWprDrJF2NLM3u1/Rlix9Tr0lWVCw6tOytfiAA1H
+fevvKo01AR2kDzAT8OvF/UooLjg9xyzudmq5eA3DzjZf58BZS+56EfkSng1cB4MB
+iadlwuWb9lzXvdPTnnFsNVDybziulhE8ERsWln28sQU7himBwWkmjU4fRzQ65aM4
+7CcNzMHDNrZ8I2ux
+-----END PGP SIGNATURE-----
