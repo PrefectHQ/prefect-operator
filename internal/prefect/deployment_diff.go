@@ -40,6 +40,9 @@ func DeploymentUpToDate(remote *Deployment, desired *DeploymentSpec) bool {
 	if !concurrencyLimitMatches(remote, desired.ConcurrencyLimit) {
 		return false
 	}
+	if !globalConcurrencyLimitMatches(remote, desired.GlobalConcurrencyLimitID) {
+		return false
+	}
 	if !concurrencyOptionsMatch(remote.ConcurrencyOptions, desired.ConcurrencyOptions) {
 		return false
 	}
@@ -75,10 +78,20 @@ func concurrencyLimitMatches(remote *Deployment, desired *int) bool {
 	if desired == nil {
 		return true
 	}
+	if SharesGlobalConcurrencyLimit(remote) {
+		return false
+	}
 	if remote.GlobalConcurrencyLimit != nil {
 		return remote.GlobalConcurrencyLimit.Limit == *desired
 	}
 	return remote.ConcurrencyLimit != nil && *remote.ConcurrencyLimit == *desired
+}
+
+func globalConcurrencyLimitMatches(remote *Deployment, desiredID *string) bool {
+	if desiredID == nil {
+		return true
+	}
+	return remote.GlobalConcurrencyLimit != nil && remote.GlobalConcurrencyLimit.ID == *desiredID
 }
 
 func concurrencyOptionsMatch(remote, desired *ConcurrencyOptions) bool {
@@ -101,6 +114,10 @@ func DeploymentClearsApplied(remote *Deployment, clearFields []string) bool {
 			}
 		case DeploymentFieldConcurrencyOptions:
 			if remote.ConcurrencyOptions != nil {
+				return false
+			}
+		case DeploymentFieldGlobalConcurrencyLimit:
+			if SharesGlobalConcurrencyLimit(remote) {
 				return false
 			}
 		}

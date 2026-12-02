@@ -40,6 +40,7 @@ type PrefectWorkPoolReference struct {
 
 // PrefectDeploymentConfiguration defines the deployment specification
 // +kubebuilder:validation:XValidation:rule="!has(self.concurrencyOptions) || has(self.concurrencyLimit)",message="concurrencyOptions requires concurrencyLimit; Prefect ignores concurrency options on a deployment without a limit"
+// +kubebuilder:validation:XValidation:rule="!has(self.concurrencyLimit) || !has(self.globalConcurrencyLimit)",message="concurrencyLimit and globalConcurrencyLimit are mutually exclusive; Prefect rejects a deployment that sets both"
 // +kubebuilder:validation:XValidation:rule="!has(self.flow_name) || !has(oldSelf.flow_name) || self.flow_name == oldSelf.flow_name",message="flow_name is immutable; delete and recreate the deployment to change the flow"
 type PrefectDeploymentConfiguration struct {
 	// Description is a human-readable description of the deployment
@@ -110,7 +111,11 @@ type PrefectDeploymentConfiguration struct {
 	// +optional
 	ConcurrencyOptions *PrefectConcurrencyOptions `json:"concurrencyOptions,omitempty"`
 
-	// GlobalConcurrencyLimit references a global concurrency limit
+	// GlobalConcurrencyLimit attaches the deployment to a named global
+	// concurrency limit, which other deployments may share. Mutually exclusive
+	// with concurrencyLimit. The operator never creates, modifies or deletes the
+	// limit, and fails the sync when it does not exist in Prefect. Removing the
+	// field detaches the limit from the deployment.
 	// +optional
 	GlobalConcurrencyLimit *PrefectGlobalConcurrencyLimit `json:"globalConcurrencyLimit,omitempty"`
 }
@@ -214,22 +219,27 @@ type PrefectConcurrencyOptions struct {
 
 // PrefectGlobalConcurrencyLimit defines global concurrency limit configuration
 type PrefectGlobalConcurrencyLimit struct {
-	// Active indicates if the limit is active
+	// Deprecated: the operator never modifies the limit, so it ignores this
+	// field. Set it in Prefect instead.
 	// +optional
 	Active *bool `json:"active,omitempty"`
 
 	// Name is the name of the global concurrency limit
 	Name string `json:"name"`
 
-	// Limit is the concurrency limit value
+	// Deprecated: the operator never modifies the limit, so it ignores this
+	// field. Set it in Prefect instead.
 	// +optional
 	Limit *int `json:"limit,omitempty"`
 
-	// SlotDecayPerSecond defines how quickly slots are released
+	// Deprecated: the operator never modifies the limit, so it ignores this
+	// field. Set it in Prefect instead.
 	// +optional
 	SlotDecayPerSecond *string `json:"slotDecayPerSecond,omitempty"`
 
-	// CollisionStrategy defines behavior when limit is exceeded
+	// Deprecated: Prefect has no collision strategy on a global concurrency
+	// limit, so the operator ignores this field. Set concurrencyOptions on a
+	// deployment with concurrencyLimit instead.
 	// +optional
 	CollisionStrategy *string `json:"collisionStrategy,omitempty"`
 }
@@ -251,8 +261,9 @@ type PrefectDeploymentStatus struct {
 	SpecHash string `json:"specHash,omitempty"`
 
 	// AppliedFields records which clear-tracked spec fields the last sync
-	// declared, so a removed field (concurrencyLimit, concurrencyOptions) is reset in
-	// Prefect instead of keeping its old value.
+	// declared, so a removed field (concurrencyLimit, concurrencyOptions,
+	// globalConcurrencyLimit) is reset in Prefect instead of keeping its old
+	// value.
 	// +optional
 	AppliedFields []string `json:"appliedFields,omitempty"`
 

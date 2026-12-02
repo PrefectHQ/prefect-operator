@@ -89,7 +89,7 @@ PrefectDeploymentSpec defines the desired state of a PrefectDeployment
         <td>
           Deployment configuration defining the Prefect deployment<br/>
           <br/>
-            <i>Validations</i>:<li>!has(self.concurrencyOptions) || has(self.concurrencyLimit): concurrencyOptions requires concurrencyLimit; Prefect ignores concurrency options on a deployment without a limit</li><li>!has(self.flow_name) || !has(oldSelf.flow_name) || self.flow_name == oldSelf.flow_name: flow_name is immutable; delete and recreate the deployment to change the flow</li>
+            <i>Validations</i>:<li>!has(self.concurrencyOptions) || has(self.concurrencyLimit): concurrencyOptions requires concurrencyLimit; Prefect ignores concurrency options on a deployment without a limit</li><li>!has(self.concurrencyLimit) || !has(self.globalConcurrencyLimit): concurrencyLimit and globalConcurrencyLimit are mutually exclusive; Prefect rejects a deployment that sets both</li><li>!has(self.flow_name) || !has(oldSelf.flow_name) || self.flow_name == oldSelf.flow_name: flow_name is immutable; delete and recreate the deployment to change the flow</li>
         </td>
         <td>true</td>
       </tr><tr>
@@ -189,7 +189,11 @@ value is used instead of the function name after ":" in the entrypoint.<br/>
         <td><b><a href="#prefectdeploymentspecdeploymentglobalconcurrencylimit">globalConcurrencyLimit</a></b></td>
         <td>object</td>
         <td>
-          GlobalConcurrencyLimit references a global concurrency limit<br/>
+          GlobalConcurrencyLimit attaches the deployment to a named global
+concurrency limit, which other deployments may share. Mutually exclusive
+with concurrencyLimit. The operator never creates, modifies or deletes the
+limit, and fails the sync when it does not exist in Prefect. Removing the
+field detaches the limit from the deployment.<br/>
         </td>
         <td>false</td>
       </tr><tr>
@@ -316,7 +320,11 @@ unset.<br/>
 
 
 
-GlobalConcurrencyLimit references a global concurrency limit
+GlobalConcurrencyLimit attaches the deployment to a named global
+concurrency limit, which other deployments may share. Mutually exclusive
+with concurrencyLimit. The operator never creates, modifies or deletes the
+limit, and fails the sync when it does not exist in Prefect. Removing the
+field detaches the limit from the deployment.
 
 <table>
     <thead>
@@ -338,28 +346,33 @@ GlobalConcurrencyLimit references a global concurrency limit
         <td><b>active</b></td>
         <td>boolean</td>
         <td>
-          Active indicates if the limit is active<br/>
+          Deprecated: the operator never modifies the limit, so it ignores this
+field. Set it in Prefect instead.<br/>
         </td>
         <td>false</td>
       </tr><tr>
         <td><b>collisionStrategy</b></td>
         <td>string</td>
         <td>
-          CollisionStrategy defines behavior when limit is exceeded<br/>
+          Deprecated: Prefect has no collision strategy on a global concurrency
+limit, so the operator ignores this field. Set concurrencyOptions on a
+deployment with concurrencyLimit instead.<br/>
         </td>
         <td>false</td>
       </tr><tr>
         <td><b>limit</b></td>
         <td>integer</td>
         <td>
-          Limit is the concurrency limit value<br/>
+          Deprecated: the operator never modifies the limit, so it ignores this
+field. Set it in Prefect instead.<br/>
         </td>
         <td>false</td>
       </tr><tr>
         <td><b>slotDecayPerSecond</b></td>
         <td>string</td>
         <td>
-          SlotDecayPerSecond defines how quickly slots are released<br/>
+          Deprecated: the operator never modifies the limit, so it ignores this
+field. Set it in Prefect instead.<br/>
         </td>
         <td>false</td>
       </tr></tbody>
@@ -1070,8 +1083,9 @@ PrefectDeploymentStatus defines the observed state of PrefectDeployment
         <td>[]string</td>
         <td>
           AppliedFields records which clear-tracked spec fields the last sync
-declared, so a removed field (concurrencyLimit, concurrencyOptions) is reset in
-Prefect instead of keeping its old value.<br/>
+declared, so a removed field (concurrencyLimit, concurrencyOptions,
+globalConcurrencyLimit) is reset in Prefect instead of keeping its old
+value.<br/>
         </td>
         <td>false</td>
       </tr><tr>

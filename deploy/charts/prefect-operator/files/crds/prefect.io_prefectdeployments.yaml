@@ -106,25 +106,36 @@ spec:
                       value is used instead of the function name after ":" in the entrypoint.
                     type: string
                   globalConcurrencyLimit:
-                    description: GlobalConcurrencyLimit references a global concurrency
-                      limit
+                    description: |-
+                      GlobalConcurrencyLimit attaches the deployment to a named global
+                      concurrency limit, which other deployments may share. Mutually exclusive
+                      with concurrencyLimit. The operator never creates, modifies or deletes the
+                      limit, and fails the sync when it does not exist in Prefect. Removing the
+                      field detaches the limit from the deployment.
                     properties:
                       active:
-                        description: Active indicates if the limit is active
+                        description: |-
+                          Deprecated: the operator never modifies the limit, so it ignores this
+                          field. Set it in Prefect instead.
                         type: boolean
                       collisionStrategy:
-                        description: CollisionStrategy defines behavior when limit
-                          is exceeded
+                        description: |-
+                          Deprecated: Prefect has no collision strategy on a global concurrency
+                          limit, so the operator ignores this field. Set concurrencyOptions on a
+                          deployment with concurrencyLimit instead.
                         type: string
                       limit:
-                        description: Limit is the concurrency limit value
+                        description: |-
+                          Deprecated: the operator never modifies the limit, so it ignores this
+                          field. Set it in Prefect instead.
                         type: integer
                       name:
                         description: Name is the name of the global concurrency limit
                         type: string
                       slotDecayPerSecond:
-                        description: SlotDecayPerSecond defines how quickly slots
-                          are released
+                        description: |-
+                          Deprecated: the operator never modifies the limit, so it ignores this
+                          field. Set it in Prefect instead.
                         type: string
                     required:
                     - name
@@ -249,6 +260,9 @@ spec:
                 - message: concurrencyOptions requires concurrencyLimit; Prefect ignores
                     concurrency options on a deployment without a limit
                   rule: '!has(self.concurrencyOptions) || has(self.concurrencyLimit)'
+                - message: concurrencyLimit and globalConcurrencyLimit are mutually
+                    exclusive; Prefect rejects a deployment that sets both
+                  rule: '!has(self.concurrencyLimit) || !has(self.globalConcurrencyLimit)'
                 - message: flow_name is immutable; delete and recreate the deployment
                     to change the flow
                   rule: '!has(self.flow_name) || !has(oldSelf.flow_name) || self.flow_name
@@ -518,8 +532,9 @@ spec:
               appliedFields:
                 description: |-
                   AppliedFields records which clear-tracked spec fields the last sync
-                  declared, so a removed field (concurrencyLimit, concurrencyOptions) is reset in
-                  Prefect instead of keeping its old value.
+                  declared, so a removed field (concurrencyLimit, concurrencyOptions,
+                  globalConcurrencyLimit) is reset in Prefect instead of keeping its old
+                  value.
                 items:
                   type: string
                 type: array

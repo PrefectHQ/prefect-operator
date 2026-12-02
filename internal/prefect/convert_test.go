@@ -581,28 +581,6 @@ var _ = Describe("ConvertToDeploymentSpec", func() {
 		})
 	})
 
-	Context("Global concurrency limit handling", func() {
-		It("Should handle nil global concurrency limit", func() {
-			k8sDeployment.Spec.Deployment.GlobalConcurrencyLimit = nil
-
-			spec, err := ConvertToDeploymentSpec(k8sDeployment, flowID)
-
-			Expect(err).NotTo(HaveOccurred())
-			Expect(spec.GlobalConcurrencyLimits).To(BeNil())
-		})
-
-		It("Should handle valid global concurrency limit", func() {
-			k8sDeployment.Spec.Deployment.GlobalConcurrencyLimit = &prefectiov1.PrefectGlobalConcurrencyLimit{
-				Name: "global-limit-1",
-			}
-
-			spec, err := ConvertToDeploymentSpec(k8sDeployment, flowID)
-
-			Expect(err).NotTo(HaveOccurred())
-			Expect(spec.GlobalConcurrencyLimits).To(Equal([]string{"global-limit-1"}))
-		})
-	})
-
 	Context("Complete deployment with all fields", func() {
 		It("Should handle deployment with all optional fields populated", func() {
 			// Set up comprehensive deployment with all fields
@@ -631,9 +609,6 @@ var _ = Describe("ConvertToDeploymentSpec", func() {
 				PullSteps:              []runtime.RawExtension{{Raw: pullStepJSON}},
 				Paused:                 new(false),
 				ConcurrencyLimit:       new(5),
-				GlobalConcurrencyLimit: &prefectiov1.PrefectGlobalConcurrencyLimit{
-					Name: "global-limit",
-				},
 				Schedules: []prefectiov1.PrefectSchedule{
 					{
 						Slug:             "test-schedule",
@@ -665,7 +640,6 @@ var _ = Describe("ConvertToDeploymentSpec", func() {
 			Expect(spec.PullSteps[0]).To(Equal(pullStep))
 			Expect(spec.Paused).To(Equal(new(false)))
 			Expect(spec.ConcurrencyLimit).To(Equal(new(5)))
-			Expect(spec.GlobalConcurrencyLimits).To(Equal([]string{"global-limit"}))
 			Expect(spec.WorkQueueName).To(Equal(new("test-queue")))
 			Expect(spec.Schedules).To(HaveLen(1))
 			Expect(spec.Schedules[0].Schedule.Interval).To(Equal(new(float64(3600))))

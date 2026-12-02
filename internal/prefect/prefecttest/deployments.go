@@ -72,11 +72,13 @@ func (s *Server) createDeployment(w http.ResponseWriter, r *http.Request) {
 	if deployment == nil {
 		status = http.StatusCreated
 		deployment = newDeployment()
-		s.deployments[deployment["id"].(string)] = deployment
 	}
 	schedules, _ := body["schedules"].([]any)
 	delete(body, "schedules")
-	setDeploymentFields(deployment, body)
+	if !s.setDeploymentFields(w, deployment, body) {
+		return
+	}
+	s.deployments[deployment["id"].(string)] = deployment
 
 	deployment["schedules"] = []any{}
 	for _, in := range schedules {
@@ -148,21 +150,52 @@ func (s *Server) resolveWorkQueue(w http.ResponseWriter, body object) bool {
 // setDeploymentFields sets the fields of a create or update request on a
 // deployment. Prefect stores a concurrency limit as a global concurrency
 // limit, and always answers null for the deprecated concurrency_limit field.
-func setDeploymentFields(deployment, body object) {
+// It answers 404 or 409 and returns false for a request that Prefect rejects.
+func (s *Server) setDeploymentFields(w http.ResponseWriter, deployment, body object) bool {
+	if id, ok := body["global_concurrency_limit_id"]; ok {
+		delete(body, "global_concurrency_limit_id")
+		if id == nil {
+			deployment["global_concurrency_limit"] = nil
+		} else {
+			limit, _ := id.(string)
+			attached, ok := s.concurrencyLimits[limit]
+			if !ok {
+				writeError(w, http.StatusNotFound, "Concurrency limit not found")
+				return false
+			}
+			deployment["global_concurrency_limit"] = attached
+		}
+	}
 	if limit, ok := body["concurrency_limit"]; ok {
 		delete(body, "concurrency_limit")
 		if limit == nil {
-			deployment["global_concurrency_limit"] = nil
-		} else {
-			deployment["global_concurrency_limit"] = object{
-				"id":     newID(),
-				"name":   "deployment:" + deployment["id"].(string),
-				"limit":  limit,
-				"active": true,
+			if attached, ok := deployment["global_concurrency_limit"].(object); ok {
+				delete(s.concurrencyLimits, attached["id"].(string))
 			}
+			deployment["global_concurrency_limit"] = nil
+		} else if attached, ok := deployment["global_concurrency_limit"].(object); ok {
+			attached["limit"] = limit
+		} else {
+			name := "deployment:" + deployment["id"].(string)
+			if s.findConcurrencyLimit(name) != nil {
+				writeError(w, http.StatusConflict, "Data integrity conflict")
+				return false
+			}
+			own := object{
+				"id":                    newID(),
+				"created":               now(),
+				"name":                  name,
+				"limit":                 limit,
+				"active":                true,
+				"active_slots":          0,
+				"slot_decay_per_second": 0.0,
+			}
+			s.concurrencyLimits[own["id"].(string)] = own
+			deployment["global_concurrency_limit"] = own
 		}
 	}
 	merge(deployment, body)
+	return true
 }
 
 // lookupDeployment returns the deployment named by the {id} path parameter,
@@ -195,12 +228,17 @@ func (s *Server) updateDeployment(w http.ResponseWriter, r *http.Request) {
 	if !rejectFields(w, body, "name", "flow_id") || !s.resolveWorkQueue(w, body) {
 		return
 	}
-	setDeploymentFields(deployment, body)
+	if !s.setDeploymentFields(w, deployment, body) {
+		return
+	}
 	w.WriteHeader(http.StatusNoContent)
 }
 
 func (s *Server) deleteDeployment(w http.ResponseWriter, r *http.Request) {
 	if deployment, ok := s.lookupDeployment(w, r); ok {
+		if attached, ok := deployment["global_concurrency_limit"].(object); ok {
+			delete(s.concurrencyLimits, attached["id"].(string))
+		}
 		delete(s.deployments, deployment["id"].(string))
 		w.WriteHeader(http.StatusNoContent)
 	}
