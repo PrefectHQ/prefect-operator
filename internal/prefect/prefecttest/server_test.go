@@ -70,6 +70,18 @@ var _ = Describe("Fake Prefect API", func() {
 			Expect(server.Calls("POST /work_pools/")).To(Equal(2))
 		})
 
+		It("fails only the requests whose body matches", func() {
+			server.FailMatching("POST /work_pools/", http.StatusConflict, func(body map[string]any) bool {
+				return body["name"] == "rejected"
+			})
+			_, err := client.CreateWorkPool(ctx, &prefect.WorkPoolSpec{Name: "rejected"})
+			Expect(err).To(MatchError(ContainSubstring("status 409")))
+			createPool("accepted")
+
+			server.ClearFailures()
+			createPool("rejected")
+		})
+
 		It("panics on a route it does not serve", func() {
 			Expect(func() { server.Calls("PATCH /work_pool/{name}") }).To(PanicWith(ContainSubstring("no route")))
 		})
@@ -146,6 +158,21 @@ var _ = Describe("Fake Prefect API", func() {
 			Expect(err).NotTo(HaveOccurred())
 			Expect(cleared.ConcurrencyOptions).To(BeNil())
 			Expect(cleared.GlobalConcurrencyLimit).To(HaveField("Limit", 1))
+		})
+
+		It("detaches a deleted concurrency limit from its deployments", func() {
+			limitID := server.AddConcurrencyLimit("shared", 3)
+			deployment, err := client.CreateOrUpdateDeployment(ctx, &prefect.DeploymentSpec{
+				Name: "daily", FlowID: flow.ID, GlobalConcurrencyLimitID: &limitID,
+			})
+			Expect(err).NotTo(HaveOccurred())
+			Expect(deployment.GlobalConcurrencyLimit).To(HaveField("ID", limitID))
+
+			Expect(client.DeleteGlobalConcurrencyLimit(ctx, limitID)).To(Succeed())
+			Expect(client.DeleteGlobalConcurrencyLimit(ctx, limitID)).To(Succeed(), "a missing limit is not an error")
+			deployment, err = client.GetDeployment(ctx, deployment.ID)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(deployment.GlobalConcurrencyLimit).To(BeNil())
 		})
 
 		It("rejects an update that sets the name", func() {

@@ -434,7 +434,8 @@ const DeploymentFieldConcurrencyLimit = "concurrencyLimit"
 const DeploymentFieldConcurrencyOptions = "concurrencyOptions"
 
 // DeploymentFieldGlobalConcurrencyLimit is the CRD JSON name of the global
-// concurrency limit, used in status.appliedFields.
+// concurrency limit, used in status.appliedFields. In clearFields it detaches
+// the attached limit without deleting it.
 const DeploymentFieldGlobalConcurrencyLimit = "globalConcurrencyLimit"
 
 // SharesGlobalConcurrencyLimit reports whether the deployment has a global
@@ -473,6 +474,8 @@ func (c *Client) UpdateDeployment(ctx context.Context, id string, deployment *De
 			updateBody["concurrency_limit"] = nil
 		case DeploymentFieldConcurrencyOptions:
 			updateBody["concurrency_options"] = nil
+		case DeploymentFieldGlobalConcurrencyLimit:
+			updateBody["global_concurrency_limit_id"] = nil
 		}
 	}
 
@@ -494,6 +497,12 @@ func (c *Client) UpdateDeployment(ctx context.Context, id string, deployment *De
 // returns (nil, nil) when the limit does not exist.
 func (c *Client) GetGlobalConcurrencyLimit(ctx context.Context, name string) (*GlobalConcurrencyLimit, error) {
 	return getObject[GlobalConcurrencyLimit](ctx, c, c.endpoint("/v2/concurrency_limits/%s", name))
+}
+
+// DeleteGlobalConcurrencyLimit deletes a global concurrency limit by ID. A
+// limit that does not exist is not an error.
+func (c *Client) DeleteGlobalConcurrencyLimit(ctx context.Context, id string) error {
+	return c.deleteObject(ctx, c.endpoint("/v2/concurrency_limits/%s", id))
 }
 
 // DeleteDeployment deletes a deployment by ID

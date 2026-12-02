@@ -23,12 +23,15 @@
 // The fake serves the API under /api, as a Prefect server does. Tests choose
 // behavior per route, named by its method and path pattern below /api as in
 // "PATCH /work_pools/{name}": Fail makes a route answer with an error status,
-// and Calls counts the requests it received.
+// FailMatching does so only for the requests whose body matches, and Calls
+// counts the requests it received.
 package prefecttest
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
+	"io"
 	"maps"
 	"net/http"
 	"net/http/httptest"
@@ -55,6 +58,7 @@ type Server struct {
 	routes   []string
 	calls    map[string]int
 	failures map[string]int
+	matchers map[string]bodyMatcher
 
 	flows             map[string]object // by ID
 	deployments       map[string]object // by ID
@@ -69,6 +73,7 @@ func NewServer() *Server {
 	s := &Server{
 		calls:             map[string]int{},
 		failures:          map[string]int{},
+		matchers:          map[string]bodyMatcher{},
 		flows:             map[string]object{},
 		deployments:       map[string]object{},
 		concurrencyLimits: map[string]object{},
@@ -91,6 +96,7 @@ func NewServer() *Server {
 	s.handle(mux, "DELETE /deployments/{id}/schedules/{schedule_id}", s.deleteSchedule)
 
 	s.handle(mux, "GET /v2/concurrency_limits/{id_or_name}", s.readConcurrencyLimit)
+	s.handle(mux, "DELETE /v2/concurrency_limits/{id_or_name}", s.deleteConcurrencyLimit)
 
 	s.handle(mux, "POST /work_pools/", s.createWorkPool)
 	s.handle(mux, "GET /work_pools/{name}", s.readWorkPool)
@@ -145,6 +151,15 @@ func (s *Server) handle(mux *http.ServeMux, route string, h http.HandlerFunc) {
 			writeError(w, status, fmt.Sprintf("prefecttest: injected failure for %s", route))
 			return
 		}
+		if m, ok := s.matchers[route]; ok {
+			raw, _ := io.ReadAll(r.Body)
+			r.Body = io.NopCloser(bytes.NewReader(raw))
+			var body object
+			if json.Unmarshal(raw, &body) == nil && m.match(body) {
+				writeError(w, m.status, fmt.Sprintf("prefecttest: injected failure for %s", route))
+				return
+			}
+		}
 		h(w, r)
 	})
 }
@@ -165,11 +180,28 @@ func (s *Server) Fail(route string, status int) {
 	s.failures[route] = status
 }
 
-// ClearFailures undoes every Fail.
+// bodyMatcher selects the requests that FailMatching fails.
+type bodyMatcher struct {
+	status int
+	match  func(body map[string]any) bool
+}
+
+// FailMatching makes route answer status to each request whose JSON object
+// body match returns true for, until ClearFailures. Other requests to the
+// route are served.
+func (s *Server) FailMatching(route string, status int, match func(body map[string]any) bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.mustBeRoute(route)
+	s.matchers[route] = bodyMatcher{status: status, match: match}
+}
+
+// ClearFailures undoes every Fail and FailMatching.
 func (s *Server) ClearFailures() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	clear(s.failures)
+	clear(s.matchers)
 }
 
 // Calls returns how many requests route has received.
