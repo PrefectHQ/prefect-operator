@@ -2,6 +2,9 @@ package prefect
 
 import "testing"
 
+// ownLimitID is the ID of the own concurrency limit in matchingRemoteAndDesired.
+const ownLimitID = "own-limit"
+
 func strPtr(s string) *string { return &s }
 func intPtr(i int) *int       { return &i }
 func boolPtr(b bool) *bool    { return &b }
@@ -18,7 +21,7 @@ func matchingRemoteAndDesired() (*Deployment, *DeploymentSpec) {
 		WorkPoolName:           strPtr("kubernetes-pipelines-pool"),
 		WorkQueueName:          strPtr("default"),
 		Entrypoint:             strPtr("app/main.py:main"),
-		GlobalConcurrencyLimit: &GlobalConcurrencyLimit{Name: "deployment:dep-1", Limit: 3},
+		GlobalConcurrencyLimit: &GlobalConcurrencyLimit{ID: ownLimitID, Name: "deployment:dep-1", Limit: 3},
 	}
 	desired := &DeploymentSpec{
 		Name:             "etl",
@@ -43,14 +46,14 @@ func withConcurrencyOptions(remote *Deployment, desired *DeploymentSpec) {
 func TestDeploymentUpToDate(t *testing.T) {
 	t.Run("matching spec is up to date", func(t *testing.T) {
 		remote, desired := matchingRemoteAndDesired()
-		if !DeploymentUpToDate(remote, desired) {
+		if !DeploymentUpToDate(remote, desired, ownLimitID) {
 			t.Fatal("expected up to date")
 		}
 	})
 
 	t.Run("nil remote is not up to date", func(t *testing.T) {
 		_, desired := matchingRemoteAndDesired()
-		if DeploymentUpToDate(nil, desired) {
+		if DeploymentUpToDate(nil, desired, ownLimitID) {
 			t.Fatal("expected not up to date")
 		}
 	})
@@ -62,7 +65,7 @@ func TestDeploymentUpToDate(t *testing.T) {
 		desired.Paused = nil
 		desired.ConcurrencyLimit = nil
 		desired.Parameters = nil
-		if !DeploymentUpToDate(remote, desired) {
+		if !DeploymentUpToDate(remote, desired, ownLimitID) {
 			t.Fatal("expected up to date when desired omits fields")
 		}
 	})
@@ -70,7 +73,7 @@ func TestDeploymentUpToDate(t *testing.T) {
 	t.Run("deprecated top-level concurrency_limit is ignored when global object present", func(t *testing.T) {
 		remote, desired := matchingRemoteAndDesired()
 		remote.ConcurrencyLimit = nil // the API always returns null here
-		if !DeploymentUpToDate(remote, desired) {
+		if !DeploymentUpToDate(remote, desired, ownLimitID) {
 			t.Fatal("expected up to date via global_concurrency_limit")
 		}
 	})
@@ -78,7 +81,7 @@ func TestDeploymentUpToDate(t *testing.T) {
 	t.Run("matching concurrency options are up to date", func(t *testing.T) {
 		remote, desired := matchingRemoteAndDesired()
 		withConcurrencyOptions(remote, desired)
-		if !DeploymentUpToDate(remote, desired) {
+		if !DeploymentUpToDate(remote, desired, ownLimitID) {
 			t.Fatal("expected up to date")
 		}
 	})
@@ -87,7 +90,7 @@ func TestDeploymentUpToDate(t *testing.T) {
 		remote, desired := matchingRemoteAndDesired()
 		withConcurrencyOptions(remote, desired)
 		desired.ConcurrencyOptions = nil
-		if !DeploymentUpToDate(remote, desired) {
+		if !DeploymentUpToDate(remote, desired, ownLimitID) {
 			t.Fatal("expected up to date when desired omits concurrency options")
 		}
 	})
@@ -107,7 +110,7 @@ func TestDeploymentUpToDate(t *testing.T) {
 			remote, desired := matchingRemoteAndDesired()
 			withConcurrencyOptions(remote, desired)
 			mutate(remote, desired)
-			if DeploymentUpToDate(remote, desired) {
+			if DeploymentUpToDate(remote, desired, ownLimitID) {
 				t.Fatal("expected update needed")
 			}
 		})
@@ -118,15 +121,15 @@ func TestDeploymentUpToDate(t *testing.T) {
 		desired.ConcurrencyLimit = nil
 		desired.GlobalConcurrencyLimitID = strPtr("limit-1")
 		remote.GlobalConcurrencyLimit = &GlobalConcurrencyLimit{ID: "limit-1"}
-		if !DeploymentUpToDate(remote, desired) {
+		if !DeploymentUpToDate(remote, desired, ownLimitID) {
 			t.Fatal("expected up to date with the same limit attached")
 		}
 		remote.GlobalConcurrencyLimit = &GlobalConcurrencyLimit{ID: "limit-2"}
-		if DeploymentUpToDate(remote, desired) {
+		if DeploymentUpToDate(remote, desired, ownLimitID) {
 			t.Fatal("expected update needed with another limit attached")
 		}
 		remote.GlobalConcurrencyLimit = nil
-		if DeploymentUpToDate(remote, desired) {
+		if DeploymentUpToDate(remote, desired, ownLimitID) {
 			t.Fatal("expected update needed with no limit attached")
 		}
 	})
@@ -134,8 +137,18 @@ func TestDeploymentUpToDate(t *testing.T) {
 	t.Run("a shared global concurrency limit is not the deployment's own concurrency limit", func(t *testing.T) {
 		remote, desired := matchingRemoteAndDesired()
 		remote.GlobalConcurrencyLimit = &GlobalConcurrencyLimit{ID: "limit-1", Name: "shared", Limit: 3}
-		if DeploymentUpToDate(remote, desired) {
+		if DeploymentUpToDate(remote, desired, ownLimitID) {
 			t.Fatal("expected update needed while a shared limit is attached")
+		}
+	})
+
+	t.Run("a limit named after the deployment is shared unless its ID is the own limit's", func(t *testing.T) {
+		remote, desired := matchingRemoteAndDesired()
+		if DeploymentUpToDate(remote, desired, "") {
+			t.Fatal("expected update needed with no own limit recorded")
+		}
+		if DeploymentUpToDate(remote, desired, "other-limit") {
+			t.Fatal("expected update needed with another own limit recorded")
 		}
 	})
 
@@ -171,7 +184,7 @@ func TestDeploymentUpToDate(t *testing.T) {
 		t.Run("changed "+name+" needs update", func(t *testing.T) {
 			remote, desired := matchingRemoteAndDesired()
 			mutate(remote, desired)
-			if DeploymentUpToDate(remote, desired) {
+			if DeploymentUpToDate(remote, desired, ownLimitID) {
 				t.Fatal("expected update needed")
 			}
 		})
@@ -181,7 +194,7 @@ func TestDeploymentUpToDate(t *testing.T) {
 func TestDeploymentClearsApplied(t *testing.T) {
 	t.Run("a pending options clear is applied once the remote has none", func(t *testing.T) {
 		remote, _ := matchingRemoteAndDesired()
-		if !DeploymentClearsApplied(remote, []string{DeploymentFieldConcurrencyOptions}) {
+		if !DeploymentClearsApplied(remote, []string{DeploymentFieldConcurrencyOptions}, ownLimitID) {
 			t.Fatal("expected clear applied")
 		}
 	})
@@ -189,25 +202,25 @@ func TestDeploymentClearsApplied(t *testing.T) {
 	t.Run("a pending options clear is not applied while the remote keeps them", func(t *testing.T) {
 		remote, _ := matchingRemoteAndDesired()
 		remote.ConcurrencyOptions = &ConcurrencyOptions{CollisionStrategy: "CANCEL_NEW"}
-		if DeploymentClearsApplied(remote, []string{DeploymentFieldConcurrencyOptions}) {
+		if DeploymentClearsApplied(remote, []string{DeploymentFieldConcurrencyOptions}, ownLimitID) {
 			t.Fatal("expected clear pending")
 		}
 	})
 
 	t.Run("a pending global limit clear is not applied while a shared limit is attached", func(t *testing.T) {
 		remote, _ := matchingRemoteAndDesired()
-		if !DeploymentClearsApplied(remote, []string{DeploymentFieldGlobalConcurrencyLimit}) {
+		if !DeploymentClearsApplied(remote, []string{DeploymentFieldGlobalConcurrencyLimit}, ownLimitID) {
 			t.Fatal("expected clear applied with only the deployment's own limit attached")
 		}
 		remote.GlobalConcurrencyLimit = &GlobalConcurrencyLimit{ID: "limit-1", Name: "shared", Limit: 3}
-		if DeploymentClearsApplied(remote, []string{DeploymentFieldGlobalConcurrencyLimit}) {
+		if DeploymentClearsApplied(remote, []string{DeploymentFieldGlobalConcurrencyLimit}, ownLimitID) {
 			t.Fatal("expected clear pending")
 		}
 	})
 
 	t.Run("an options clear ignores the concurrency limit", func(t *testing.T) {
 		remote, _ := matchingRemoteAndDesired()
-		if !DeploymentClearsApplied(remote, []string{DeploymentFieldConcurrencyOptions}) {
+		if !DeploymentClearsApplied(remote, []string{DeploymentFieldConcurrencyOptions}, ownLimitID) {
 			t.Fatal("expected clear applied with the limit still set")
 		}
 	})
