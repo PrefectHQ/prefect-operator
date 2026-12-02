@@ -14,7 +14,7 @@ With the release manifest, apply the new release's manifest. It updates the
 CRDs too:
 
 ```sh
-VERSION=v1.0.0
+VERSION=v1.1.0
 kubectl apply --server-side \
   -f https://github.com/PrefectHQ/prefect-operator/releases/download/$VERSION/prefect-operator.yaml
 ```
@@ -28,6 +28,61 @@ helm search repo prefect-operator/prefect-operator --versions | head
 helm upgrade prefect-operator prefect-operator/prefect-operator \
   --namespace prefect-system --version <chart-version>
 ```
+
+## v1.1
+
+### Before you upgrade
+
+**Set a version on servers and work pools that must not change.** The default
+Prefect version is now 3.9.5. It used to be 3.9.4. The pods of a server or work
+pool that sets neither `version` nor `image` are replaced. An ephemeral server
+loses its database, and a PostgreSQL server runs its migrations. To keep the old
+version, set it first:
+
+```sh
+kubectl -n data-eng patch prefectserver prefect --type=merge -p '{"spec":{"version":"3.9.4"}}'
+```
+
+**Create the global concurrency limits that deployments name.** Before v1.1, a
+`PrefectDeployment` that set `spec.deployment.globalConcurrencyLimit` failed
+every sync. The operator now attaches the existing limit with that `name` in
+Prefect, and never creates or changes it. Until the limit exists, the resource
+has `Synced` `False` with the reason `GlobalConcurrencyLimitError`. Create the
+limit with the Prefect CLI:
+
+```sh
+prefect gcl create <name> --limit 5
+```
+
+The `limit`, `active`, `slotDecayPerSecond`, and `collisionStrategy` fields of
+`globalConcurrencyLimit` are deprecated, and the operator ignores them. Set the
+first three on the limit in Prefect. Prefect has no collision strategy for a
+global concurrency limit. For one, set `concurrencyLimit` with
+`concurrencyOptions` instead.
+
+### What changes
+
+- A `PrefectDeployment` can't set both `concurrencyLimit` and
+  `globalConcurrencyLimit`. The CRD rejects new writes that set both.
+- Prefect creates a limit named `deployment:<id>` for a deployment's
+  `concurrencyLimit`. The operator records that limit's ID in
+  `status.concurrencyLimitId`, and deletes or changes only that limit. Before
+  it deletes a deployment, it detaches any other limit, so Prefect doesn't
+  delete a limit that other deployments share.
+- A sync that moves a deployment between `concurrencyLimit` and
+  `globalConcurrencyLimit` changes the limit in one update. When that update
+  fails, the deployment keeps its old limit.
+- When a `PrefectDeployment` has no Prefect ID in its status, the operator
+  looks for a deployment with the same flow and name, and updates it. It used
+  to send Prefect's create call, which changed the value of a shared limit
+  attached to that deployment.
+
+### New
+
+- `spec.deployment.concurrencyOptions` sets what happens to a run that starts
+  while the deployment is at its `concurrencyLimit`. `collisionStrategy` is
+  `ENQUEUE` or `CANCEL_NEW`, and `gracePeriodSeconds` sets how long the run's
+  infrastructure has to start before its slot is revoked.
 
 ## v1.0
 
