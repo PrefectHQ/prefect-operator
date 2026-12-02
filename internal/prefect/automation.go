@@ -75,7 +75,7 @@ func (c *Client) UpdateAutomation(ctx context.Context, id string, automation *Au
 func (c *Client) FindDeploymentByName(ctx context.Context, name string) (*Deployment, error) {
 	filter := map[string]any{
 		"deployments": map[string]any{
-			keyName: map[string]any{"any_": []string{name}},
+			keyName: anyOf(name),
 		},
 		"limit": 2,
 	}

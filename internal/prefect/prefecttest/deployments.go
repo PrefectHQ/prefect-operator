@@ -244,10 +244,16 @@ func (s *Server) deleteDeployment(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// POST /deployments/filter supports the filter the operator sends: names in
-// deployments.name.any_, and a limit. Results are sorted by name.
+// POST /deployments/filter supports the filters the operator sends: names in
+// deployments.name.any_, flow IDs in flows.id.any_, and a limit. Results are
+// sorted by name.
 func (s *Server) filterDeployments(w http.ResponseWriter, r *http.Request) {
 	var body struct {
+		Flows struct {
+			ID struct {
+				Any []string `json:"any_"`
+			} `json:"id"`
+		} `json:"flows"`
 		Deployments struct {
 			Name struct {
 				Any []string `json:"any_"`
@@ -259,11 +265,13 @@ func (s *Server) filterDeployments(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	names := body.Deployments.Name.Any
+	flowIDs := body.Flows.ID.Any
 
 	matches := []object{}
 	for _, deployment := range s.deployments {
 		name, _ := deployment["name"].(string)
-		if names == nil || slices.Contains(names, name) {
+		flowID, _ := deployment["flow_id"].(string)
+		if (names == nil || slices.Contains(names, name)) && (flowIDs == nil || slices.Contains(flowIDs, flowID)) {
 			matches = append(matches, deployment)
 		}
 	}

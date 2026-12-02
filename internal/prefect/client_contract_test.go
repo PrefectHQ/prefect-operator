@@ -104,6 +104,14 @@ var contractCalls = []contractCall{
 		},
 		on404: failsNotFound,
 	},
+	{
+		name: "GetDeploymentByName", method: http.MethodPost, path: "/deployments/filter",
+		okBody: `[{"id": "dep-1", "name": "etl"}]`,
+		call: func(ctx context.Context, c *Client) (any, error) {
+			return c.GetDeploymentByName(ctx, "etl", "flow-1")
+		},
+		on404: failsNotFound,
+	},
 
 	// Global concurrency limits
 	{

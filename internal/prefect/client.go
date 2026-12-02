@@ -417,12 +417,28 @@ func (c *Client) GetDeployment(ctx context.Context, id string) (*Deployment, err
 	return getObject[Deployment](ctx, c, c.endpoint("/deployments/%s", id))
 }
 
-// GetDeploymentByName retrieves a deployment by name and flow ID
-// This is a simplified implementation - in reality, you might need to use the deployments filter API
+// anyOf returns a Prefect filter criterion that matches any of values.
+func anyOf(values ...string) map[string]any {
+	return map[string]any{"any_": values}
+}
+
+// GetDeploymentByName retrieves the deployment with the given name of the
+// flow with ID flowID. Prefect allows one deployment per flow and name. It
+// returns (nil, nil) when there is none.
 func (c *Client) GetDeploymentByName(ctx context.Context, name, flowID string) (*Deployment, error) {
-	// TODO: Implement proper filtering API call
-	// For now, this is a placeholder that would need to be implemented based on Prefect's filter API
-	return nil, fmt.Errorf("GetDeploymentByName not yet implemented - use GetDeployment with ID")
+	filter := map[string]any{
+		"flows":       map[string]any{"id": anyOf(flowID)},
+		"deployments": map[string]any{keyName: anyOf(name)},
+		"limit":       1,
+	}
+	var results []Deployment
+	if err := c.do(ctx, http.MethodPost, c.endpoint("/deployments/filter"), filter, &results); err != nil {
+		return nil, err
+	}
+	if len(results) == 0 {
+		return nil, nil
+	}
+	return &results[0], nil
 }
 
 // DeploymentFieldConcurrencyLimit is the CRD JSON name of the concurrency
