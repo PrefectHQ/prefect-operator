@@ -9,6 +9,11 @@
 //     deployment with the same flow and name instead of creating a second one.
 //   - A new work pool starts NOT_READY with a queue named "default".
 //   - PATCH applies only the fields in the request.
+//   - A deployment takes a global concurrency limit by ID. Setting
+//     concurrency_limit changes the limit the deployment has attached,
+//     shared or not, or creates its own, named deployment:<id>; limit names
+//     are unique. Clearing concurrency_limit or deleting the deployment
+//     deletes the limit it has attached.
 //   - Updates answer 204 with no body.
 //
 // The fake stores objects as JSON maps keyed by Prefect's field names. It does
@@ -51,23 +56,25 @@ type Server struct {
 	calls    map[string]int
 	failures map[string]int
 
-	flows       map[string]object // by ID
-	deployments map[string]object // by ID
-	workPools   map[string]object // by name
-	workQueues  map[string]object // by ID
-	automations map[string]object // by ID
+	flows             map[string]object // by ID
+	deployments       map[string]object // by ID
+	concurrencyLimits map[string]object // by ID
+	workPools         map[string]object // by name
+	workQueues        map[string]object // by ID
+	automations       map[string]object // by ID
 }
 
 // NewServer starts a fake Prefect API. Call Close when the test ends.
 func NewServer() *Server {
 	s := &Server{
-		calls:       map[string]int{},
-		failures:    map[string]int{},
-		flows:       map[string]object{},
-		deployments: map[string]object{},
-		workPools:   map[string]object{},
-		workQueues:  map[string]object{},
-		automations: map[string]object{},
+		calls:             map[string]int{},
+		failures:          map[string]int{},
+		flows:             map[string]object{},
+		deployments:       map[string]object{},
+		concurrencyLimits: map[string]object{},
+		workPools:         map[string]object{},
+		workQueues:        map[string]object{},
+		automations:       map[string]object{},
 	}
 
 	mux := http.NewServeMux()
@@ -82,6 +89,8 @@ func NewServer() *Server {
 	s.handle(mux, "POST /deployments/{id}/schedules", s.createSchedules)
 	s.handle(mux, "PATCH /deployments/{id}/schedules/{schedule_id}", s.updateSchedule)
 	s.handle(mux, "DELETE /deployments/{id}/schedules/{schedule_id}", s.deleteSchedule)
+
+	s.handle(mux, "GET /v2/concurrency_limits/{id_or_name}", s.readConcurrencyLimit)
 
 	s.handle(mux, "POST /work_pools/", s.createWorkPool)
 	s.handle(mux, "GET /work_pools/{name}", s.readWorkPool)

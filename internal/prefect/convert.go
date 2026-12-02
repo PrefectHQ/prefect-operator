@@ -160,11 +160,6 @@ func ConvertToDeploymentSpec(k8sDeployment *prefectiov1.PrefectDeployment, flowI
 		spec.Schedules = schedules
 	}
 
-	// Global concurrency limits
-	if deployment.GlobalConcurrencyLimit != nil {
-		spec.GlobalConcurrencyLimits = []string{deployment.GlobalConcurrencyLimit.Name}
-	}
-
 	return spec, nil
 }
 
@@ -200,6 +195,20 @@ func GetFlowIDFromDeployment(ctx context.Context, client *Client, k8sDeployment 
 		return "", fmt.Errorf("failed to create or get flow: %w", err)
 	}
 	return flow.ID, nil
+}
+
+// GetGlobalConcurrencyLimitID returns the ID of the existing global concurrency
+// limit with the given name, which Prefect's deployment API takes instead of a
+// name.
+func GetGlobalConcurrencyLimitID(ctx context.Context, client *Client, name string) (string, error) {
+	limit, err := client.GetGlobalConcurrencyLimit(ctx, name)
+	if err != nil {
+		return "", fmt.Errorf("failed to get global concurrency limit %q: %w", name, err)
+	}
+	if limit == nil {
+		return "", fmt.Errorf("global concurrency limit %q does not exist in Prefect", name)
+	}
+	return limit.ID, nil
 }
 
 // ConvertToWorkPoolSpec converts a K8s PrefectWorkPool to a Prefect API WorkPool

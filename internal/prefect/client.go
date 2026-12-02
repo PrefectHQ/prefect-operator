@@ -246,53 +246,52 @@ func NewClientFactory(k8sClient client.Client, kubectl portforward.Kubectl) Clie
 
 // DeploymentSpec represents the request payload for creating/updating deployments
 type DeploymentSpec struct {
-	Name                    string               `json:"name"`
-	FlowID                  string               `json:"flow_id"`
-	Description             *string              `json:"description,omitempty"`
-	Version                 *string              `json:"version,omitempty"`
-	Tags                    []string             `json:"tags,omitempty"`
-	Parameters              map[string]any       `json:"parameters,omitempty"`
-	JobVariables            map[string]any       `json:"job_variables,omitempty"`
-	WorkQueueName           *string              `json:"work_queue_name,omitempty"`
-	WorkPoolName            *string              `json:"work_pool_name,omitempty"`
-	Paused                  *bool                `json:"paused,omitempty"`
-	Schedules               []DeploymentSchedule `json:"schedules,omitempty"`
-	ConcurrencyLimit        *int                 `json:"concurrency_limit,omitempty"`
-	ConcurrencyOptions      *ConcurrencyOptions  `json:"concurrency_options,omitempty"`
-	GlobalConcurrencyLimits []string             `json:"global_concurrency_limits,omitempty"`
-	Entrypoint              *string              `json:"entrypoint,omitempty"`
-	Path                    *string              `json:"path,omitempty"`
-	PullSteps               []map[string]any     `json:"pull_steps,omitempty"`
-	ParameterOpenAPISchema  map[string]any       `json:"parameter_openapi_schema,omitempty"`
-	EnforceParameterSchema  *bool                `json:"enforce_parameter_schema,omitempty"`
+	Name                     string               `json:"name"`
+	FlowID                   string               `json:"flow_id"`
+	Description              *string              `json:"description,omitempty"`
+	Version                  *string              `json:"version,omitempty"`
+	Tags                     []string             `json:"tags,omitempty"`
+	Parameters               map[string]any       `json:"parameters,omitempty"`
+	JobVariables             map[string]any       `json:"job_variables,omitempty"`
+	WorkQueueName            *string              `json:"work_queue_name,omitempty"`
+	WorkPoolName             *string              `json:"work_pool_name,omitempty"`
+	Paused                   *bool                `json:"paused,omitempty"`
+	Schedules                []DeploymentSchedule `json:"schedules,omitempty"`
+	ConcurrencyLimit         *int                 `json:"concurrency_limit,omitempty"`
+	ConcurrencyOptions       *ConcurrencyOptions  `json:"concurrency_options,omitempty"`
+	GlobalConcurrencyLimitID *string              `json:"global_concurrency_limit_id,omitempty"`
+	Entrypoint               *string              `json:"entrypoint,omitempty"`
+	Path                     *string              `json:"path,omitempty"`
+	PullSteps                []map[string]any     `json:"pull_steps,omitempty"`
+	ParameterOpenAPISchema   map[string]any       `json:"parameter_openapi_schema,omitempty"`
+	EnforceParameterSchema   *bool                `json:"enforce_parameter_schema,omitempty"`
 }
 
 // Deployment represents a Prefect deployment
 type Deployment struct {
-	ID                      string                  `json:"id"`
-	Created                 time.Time               `json:"created"`
-	Updated                 time.Time               `json:"updated"`
-	Name                    string                  `json:"name"`
-	Version                 *string                 `json:"version"`
-	Description             *string                 `json:"description"`
-	FlowID                  string                  `json:"flow_id"`
-	Paused                  bool                    `json:"paused"`
-	Tags                    []string                `json:"tags"`
-	Parameters              map[string]any          `json:"parameters"`
-	JobVariables            map[string]any          `json:"job_variables"`
-	WorkQueueName           *string                 `json:"work_queue_name"`
-	WorkPoolName            *string                 `json:"work_pool_name"`
-	Status                  string                  `json:"status"`
-	Schedules               []DeploymentSchedule    `json:"schedules"`
-	ConcurrencyLimit        *int                    `json:"concurrency_limit"`
-	ConcurrencyOptions      *ConcurrencyOptions     `json:"concurrency_options"`
-	GlobalConcurrencyLimit  *GlobalConcurrencyLimit `json:"global_concurrency_limit,omitempty"`
-	GlobalConcurrencyLimits []string                `json:"global_concurrency_limits"`
-	Entrypoint              *string                 `json:"entrypoint"`
-	Path                    *string                 `json:"path"`
-	PullSteps               []map[string]any        `json:"pull_steps"`
-	ParameterOpenAPISchema  map[string]any          `json:"parameter_openapi_schema"`
-	EnforceParameterSchema  bool                    `json:"enforce_parameter_schema"`
+	ID                     string                  `json:"id"`
+	Created                time.Time               `json:"created"`
+	Updated                time.Time               `json:"updated"`
+	Name                   string                  `json:"name"`
+	Version                *string                 `json:"version"`
+	Description            *string                 `json:"description"`
+	FlowID                 string                  `json:"flow_id"`
+	Paused                 bool                    `json:"paused"`
+	Tags                   []string                `json:"tags"`
+	Parameters             map[string]any          `json:"parameters"`
+	JobVariables           map[string]any          `json:"job_variables"`
+	WorkQueueName          *string                 `json:"work_queue_name"`
+	WorkPoolName           *string                 `json:"work_pool_name"`
+	Status                 string                  `json:"status"`
+	Schedules              []DeploymentSchedule    `json:"schedules"`
+	ConcurrencyLimit       *int                    `json:"concurrency_limit"`
+	ConcurrencyOptions     *ConcurrencyOptions     `json:"concurrency_options"`
+	GlobalConcurrencyLimit *GlobalConcurrencyLimit `json:"global_concurrency_limit,omitempty"`
+	Entrypoint             *string                 `json:"entrypoint"`
+	Path                   *string                 `json:"path"`
+	PullSteps              []map[string]any        `json:"pull_steps"`
+	ParameterOpenAPISchema map[string]any          `json:"parameter_openapi_schema"`
+	EnforceParameterSchema bool                    `json:"enforce_parameter_schema"`
 }
 
 type ConcurrencyOptions struct {
@@ -300,10 +299,13 @@ type ConcurrencyOptions struct {
 	GracePeriodSeconds *int   `json:"grace_period_seconds,omitempty"`
 }
 
-// GlobalConcurrencyLimit carries the deployment's live concurrency limit;
-// the deprecated top-level concurrency_limit response field is always null.
+// GlobalConcurrencyLimit is a global concurrency limit as Prefect returns it.
+// A deployment's response carries its live limit in this form; the deprecated
+// top-level concurrency_limit response field is always null.
 type GlobalConcurrencyLimit struct {
-	Limit int `json:"limit"`
+	ID    string `json:"id"`
+	Name  string `json:"name"`
+	Limit int    `json:"limit"`
 }
 
 // Schedule represents a Prefect deployment schedule.
@@ -431,6 +433,25 @@ const DeploymentFieldConcurrencyLimit = "concurrencyLimit"
 // options, used in clearFields and status.appliedFields.
 const DeploymentFieldConcurrencyOptions = "concurrencyOptions"
 
+// DeploymentFieldGlobalConcurrencyLimit is the CRD JSON name of the global
+// concurrency limit, used in status.appliedFields.
+const DeploymentFieldGlobalConcurrencyLimit = "globalConcurrencyLimit"
+
+// SharesGlobalConcurrencyLimit reports whether the deployment has a global
+// concurrency limit attached that is not its own. Prefect names a
+// deployment's own limit after it.
+func SharesGlobalConcurrencyLimit(d *Deployment) bool {
+	return d.GlobalConcurrencyLimit != nil && d.GlobalConcurrencyLimit.Name != "deployment:"+d.ID
+}
+
+// DetachGlobalConcurrencyLimit detaches a deployment from its global
+// concurrency limit without deleting the limit. Prefect deletes the limit
+// attached to a deployment together with the deployment, and replaces the
+// limit of an attached deployment when a concurrency limit is set on it.
+func (c *Client) DetachGlobalConcurrencyLimit(ctx context.Context, id string) error {
+	return c.do(ctx, http.MethodPatch, c.endpoint("/deployments/%s", id), map[string]any{"global_concurrency_limit_id": nil}, nil)
+}
+
 // UpdateDeployment updates an existing deployment. Updates apply with
 // exclude_unset semantics, so clearing a field needs its explicit null —
 // clearFields names the fields to reset.
@@ -466,6 +487,12 @@ func (c *Client) UpdateDeployment(ctx context.Context, id string, deployment *De
 		}
 	}
 	return &result, nil
+}
+
+// GetGlobalConcurrencyLimit retrieves a global concurrency limit by name. It
+// returns (nil, nil) when the limit does not exist.
+func (c *Client) GetGlobalConcurrencyLimit(ctx context.Context, name string) (*GlobalConcurrencyLimit, error) {
+	return getObject[GlobalConcurrencyLimit](ctx, c, c.endpoint("/v2/concurrency_limits/%s", name))
 }
 
 // DeleteDeployment deletes a deployment by ID

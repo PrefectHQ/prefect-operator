@@ -83,6 +83,13 @@ var contractCalls = []contractCall{
 		on404: failsNotFound,
 	},
 	{
+		name: "DetachGlobalConcurrencyLimit", method: http.MethodPatch, path: "/deployments/dep-1",
+		call: func(ctx context.Context, c *Client) (any, error) {
+			return noResult(c.DetachGlobalConcurrencyLimit(ctx, "dep-1"))
+		},
+		on404: failsNotFound,
+	},
+	{
 		name: "DeleteDeployment", method: http.MethodDelete, path: "/deployments/dep-1",
 		call: func(ctx context.Context, c *Client) (any, error) {
 			return noResult(c.DeleteDeployment(ctx, "dep-1"))
@@ -96,6 +103,16 @@ var contractCalls = []contractCall{
 			return c.FindDeploymentByName(ctx, "etl")
 		},
 		on404: failsNotFound,
+	},
+
+	// Global concurrency limits
+	{
+		name: "GetGlobalConcurrencyLimit", method: http.MethodGet, path: "/v2/concurrency_limits/shared",
+		okBody: `{"id": "limit-1"}`,
+		call: func(ctx context.Context, c *Client) (any, error) {
+			return c.GetGlobalConcurrencyLimit(ctx, "shared")
+		},
+		on404: returnsNil,
 	},
 
 	// Deployment schedules

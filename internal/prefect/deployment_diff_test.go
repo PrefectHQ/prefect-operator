@@ -18,7 +18,7 @@ func matchingRemoteAndDesired() (*Deployment, *DeploymentSpec) {
 		WorkPoolName:           strPtr("kubernetes-pipelines-pool"),
 		WorkQueueName:          strPtr("default"),
 		Entrypoint:             strPtr("app/main.py:main"),
-		GlobalConcurrencyLimit: &GlobalConcurrencyLimit{Limit: 3},
+		GlobalConcurrencyLimit: &GlobalConcurrencyLimit{Name: "deployment:dep-1", Limit: 3},
 	}
 	desired := &DeploymentSpec{
 		Name:             "etl",
@@ -113,6 +113,32 @@ func TestDeploymentUpToDate(t *testing.T) {
 		})
 	}
 
+	t.Run("the attached global concurrency limit is compared by ID", func(t *testing.T) {
+		remote, desired := matchingRemoteAndDesired()
+		desired.ConcurrencyLimit = nil
+		desired.GlobalConcurrencyLimitID = strPtr("limit-1")
+		remote.GlobalConcurrencyLimit = &GlobalConcurrencyLimit{ID: "limit-1"}
+		if !DeploymentUpToDate(remote, desired) {
+			t.Fatal("expected up to date with the same limit attached")
+		}
+		remote.GlobalConcurrencyLimit = &GlobalConcurrencyLimit{ID: "limit-2"}
+		if DeploymentUpToDate(remote, desired) {
+			t.Fatal("expected update needed with another limit attached")
+		}
+		remote.GlobalConcurrencyLimit = nil
+		if DeploymentUpToDate(remote, desired) {
+			t.Fatal("expected update needed with no limit attached")
+		}
+	})
+
+	t.Run("a shared global concurrency limit is not the deployment's own concurrency limit", func(t *testing.T) {
+		remote, desired := matchingRemoteAndDesired()
+		remote.GlobalConcurrencyLimit = &GlobalConcurrencyLimit{ID: "limit-1", Name: "shared", Limit: 3}
+		if DeploymentUpToDate(remote, desired) {
+			t.Fatal("expected update needed while a shared limit is attached")
+		}
+	})
+
 	mutations := map[string]func(remote *Deployment, desired *DeploymentSpec){
 		"name":                     func(_ *Deployment, d *DeploymentSpec) { d.Name = "other" },
 		"flow id":                  func(_ *Deployment, d *DeploymentSpec) { d.FlowID = "flow-2" },
@@ -164,6 +190,17 @@ func TestDeploymentClearsApplied(t *testing.T) {
 		remote, _ := matchingRemoteAndDesired()
 		remote.ConcurrencyOptions = &ConcurrencyOptions{CollisionStrategy: "CANCEL_NEW"}
 		if DeploymentClearsApplied(remote, []string{DeploymentFieldConcurrencyOptions}) {
+			t.Fatal("expected clear pending")
+		}
+	})
+
+	t.Run("a pending global limit clear is not applied while a shared limit is attached", func(t *testing.T) {
+		remote, _ := matchingRemoteAndDesired()
+		if !DeploymentClearsApplied(remote, []string{DeploymentFieldGlobalConcurrencyLimit}) {
+			t.Fatal("expected clear applied with only the deployment's own limit attached")
+		}
+		remote.GlobalConcurrencyLimit = &GlobalConcurrencyLimit{ID: "limit-1", Name: "shared", Limit: 3}
+		if DeploymentClearsApplied(remote, []string{DeploymentFieldGlobalConcurrencyLimit}) {
 			t.Fatal("expected clear pending")
 		}
 	})
