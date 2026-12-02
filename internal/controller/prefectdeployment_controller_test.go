@@ -510,6 +510,16 @@ var _ = Describe("PrefectDeployment controller", func() {
 				prefectDeployment.Status.LastSyncTime = &metav1.Time{Time: time.Now().Add(-2 * testResyncInterval)}
 				Expect(k8sClient.Status().Update(ctx, prefectDeployment)).To(Succeed())
 			}
+			// forgetDeployment clears the status that ties the resource to its
+			// Prefect deployment, so the next sync adopts that deployment as
+			// one that already existed.
+			forgetDeployment := func() {
+				Expect(k8sClient.Get(ctx, name, prefectDeployment)).To(Succeed())
+				prefectDeployment.Status.Id = nil
+				prefectDeployment.Status.AppliedFields = nil
+				prefectDeployment.Status.ConcurrencyLimitId = nil
+				Expect(k8sClient.Status().Update(ctx, prefectDeployment)).To(Succeed())
+			}
 			shared := &prefectiov1.PrefectGlobalConcurrencyLimit{Name: "shared"}
 
 			BeforeEach(func() {
@@ -595,6 +605,30 @@ var _ = Describe("PrefectDeployment controller", func() {
 				Expect(reconcileOnce()).To(Succeed())
 				Expect(remoteLimit()).To(And(HaveField("Name", "deployment:"+id), HaveField("Limit", 2)))
 				Expect(limitNamed("shared")).To(And(HaveField("ID", sharedID), HaveField("Limit", 3)))
+			})
+
+			It("Should leave a shared limit unchanged when adopting a deployment that has it attached", func() {
+				_, err := prefectClient.UpdateDeployment(ctx, id, &prefect.DeploymentSpec{GlobalConcurrencyLimitID: &sharedID}, nil)
+				Expect(err).NotTo(HaveOccurred())
+				forgetDeployment()
+
+				updateSpec(new(2), nil)
+				Expect(reconcileOnce()).To(Succeed())
+				Expect(k8sClient.Get(ctx, name, prefectDeployment)).To(Succeed())
+				Expect(prefectDeployment.Status.Id).To(HaveValue(Equal(id)))
+				Expect(remoteLimit()).To(And(HaveField("Name", "deployment:"+id), HaveField("Limit", 2)))
+				Expect(limitNamed("shared")).To(And(HaveField("ID", sharedID), HaveField("Limit", 3)))
+			})
+
+			It("Should delete an adopted deployment's own limit when attaching a shared one", func() {
+				updateSpec(new(2), nil)
+				Expect(reconcileOnce()).To(Succeed())
+				forgetDeployment()
+
+				updateSpec(nil, shared)
+				Expect(reconcileOnce()).To(Succeed())
+				Expect(remoteLimit()).To(HaveField("ID", sharedID))
+				Expect(limitNamed("deployment:"+id)).To(BeNil(), "the deployment's own limit is not left behind")
 			})
 
 			It("Should delete the deployment's detached own limit with the deployment", func() {

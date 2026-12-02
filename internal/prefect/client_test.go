@@ -860,21 +860,6 @@ var _ = Describe("Prefect HTTP Client", func() {
 		})
 	})
 
-	Describe("GetDeploymentByName", func() {
-		It("Should return error for unimplemented method", func() {
-			By("Creating client")
-			client = NewClient("http://test.com", "test-api-key", logger)
-
-			By("Calling GetDeploymentByName")
-			deployment, err := client.GetDeploymentByName(ctx, testDeploymentName, testFlowID)
-
-			By("Verifying unimplemented error")
-			Expect(err).To(HaveOccurred())
-			Expect(err.Error()).To(ContainSubstring("GetDeploymentByName not yet implemented"))
-			Expect(deployment).To(BeNil())
-		})
-	})
-
 	Describe("HTTP Status Code Handling", func() {
 		var mockServer *httptest.Server
 

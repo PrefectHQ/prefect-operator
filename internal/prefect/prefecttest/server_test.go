@@ -175,6 +175,22 @@ var _ = Describe("Fake Prefect API", func() {
 			Expect(deployment.GlobalConcurrencyLimit).To(BeNil())
 		})
 
+		It("finds a deployment by flow and name", func() {
+			other, err := client.CreateOrGetFlow(ctx, &prefect.FlowSpec{Name: "other"})
+			Expect(err).NotTo(HaveOccurred())
+			created, err := client.CreateOrUpdateDeployment(ctx, &prefect.DeploymentSpec{Name: "daily", FlowID: flow.ID})
+			Expect(err).NotTo(HaveOccurred())
+			_, err = client.CreateOrUpdateDeployment(ctx, &prefect.DeploymentSpec{Name: "daily", FlowID: other.ID})
+			Expect(err).NotTo(HaveOccurred())
+
+			found, err := client.GetDeploymentByName(ctx, "daily", flow.ID)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(found).To(HaveField("ID", created.ID))
+			found, err = client.GetDeploymentByName(ctx, "weekly", flow.ID)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(found).To(BeNil())
+		})
+
 		It("rejects an update that sets the name", func() {
 			created := createDeployment(&prefect.DeploymentSpec{Name: "daily", FlowID: flow.ID})
 			req, err := http.NewRequest(http.MethodPatch, server.APIURL+"/deployments/"+created.ID,
