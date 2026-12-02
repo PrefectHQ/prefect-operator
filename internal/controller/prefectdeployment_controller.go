@@ -222,12 +222,13 @@ func (r *PrefectDeploymentReconciler) syncWithPrefect(ctx context.Context, deplo
 			log.Error(getErr, "Failed to get deployment from Prefect", "deployment", deployment.Name)
 			return r.syncFailed(ctx, deployment, "SyncError", getErr)
 		}
-		if prefect.DeploymentUpToDate(remote, deploymentSpec) && prefect.DeploymentClearsApplied(remote, clears) {
+		ownLimitID := ownConcurrencyLimitID(deployment, remote)
+		if prefect.DeploymentUpToDate(remote, deploymentSpec, ownLimitID) && prefect.DeploymentClearsApplied(remote, clears, ownLimitID) {
 			log.Info("Prefect deployment already up to date, skipping update", "deployment", deployment.Name)
 			prefectDeployment = remote
 		} else {
 			if remote != nil {
-				clears, err = releaseConcurrencyLimit(ctx, prefectClient, remote, deploymentSpec, clears)
+				clears, err = releaseConcurrencyLimit(ctx, prefectClient, remote, ownLimitID, deploymentSpec, clears)
 				if err != nil {
 					log.Error(err, "Failed to release the deployment's concurrency limit", "deployment", deployment.Name)
 					return r.syncFailed(ctx, deployment, "SyncError", err)
@@ -244,6 +245,13 @@ func (r *PrefectDeploymentReconciler) syncWithPrefect(ctx context.Context, deplo
 	if err != nil {
 		log.Error(err, "Failed to create or update deployment in Prefect", "deployment", deployment.Name)
 		return r.syncFailed(ctx, deployment, "SyncError", err)
+	}
+	// Record the own limit before anything else can fail: a failed sync saves
+	// the status too, and the next sync must not mistake this limit for one
+	// that other deployments share.
+	deployment.Status.ConcurrencyLimitId = nil
+	if deploymentSpec.ConcurrencyLimit != nil && prefectDeployment.GlobalConcurrencyLimit != nil {
+		deployment.Status.ConcurrencyLimitId = &prefectDeployment.GlobalConcurrencyLimit.ID
 	}
 
 	if err := r.reconcileSchedules(ctx, prefectClient, prefectDeployment.ID, desiredSchedules); err != nil {
@@ -282,19 +290,19 @@ func (r *PrefectDeploymentReconciler) syncWithPrefect(ctx context.Context, deplo
 // the way of the update. Prefect deletes the limit that a concurrency_limit
 // clear finds attached, and rewrites it when concurrency_limit is set, shared
 // or not, so a shared limit is detached first and the clear dropped. A
-// deployment's own limit stays attached when a global limit replaces it, and
-// its name is unique, so that limit is cleared first. It returns the clears
-// still to send.
-func releaseConcurrencyLimit(ctx context.Context, c *prefect.Client, remote *prefect.Deployment, desired *prefect.DeploymentSpec, clears []string) ([]string, error) {
+// deployment's own limit, the one with ID ownLimitID, stays attached when a
+// global limit replaces it, and its name is unique, so that limit is cleared
+// first. It returns the clears still to send.
+func releaseConcurrencyLimit(ctx context.Context, c *prefect.Client, remote *prefect.Deployment, ownLimitID string, desired *prefect.DeploymentSpec, clears []string) ([]string, error) {
 	switch {
-	case prefect.SharesGlobalConcurrencyLimit(remote) && (desired.ConcurrencyLimit != nil ||
+	case prefect.SharesGlobalConcurrencyLimit(remote, ownLimitID) && (desired.ConcurrencyLimit != nil ||
 		slices.Contains(clears, prefect.DeploymentFieldConcurrencyLimit) ||
 		slices.Contains(clears, prefect.DeploymentFieldGlobalConcurrencyLimit)):
 		clears = slices.DeleteFunc(clears, func(f string) bool {
 			return f == prefect.DeploymentFieldConcurrencyLimit || f == prefect.DeploymentFieldGlobalConcurrencyLimit
 		})
 		return clears, c.DetachGlobalConcurrencyLimit(ctx, remote.ID)
-	case desired.GlobalConcurrencyLimitID != nil && remote.GlobalConcurrencyLimit != nil && !prefect.SharesGlobalConcurrencyLimit(remote):
+	case desired.GlobalConcurrencyLimitID != nil && remote.GlobalConcurrencyLimit != nil && !prefect.SharesGlobalConcurrencyLimit(remote, ownLimitID):
 		_, err := c.UpdateDeployment(ctx, remote.ID, &prefect.DeploymentSpec{}, []string{prefect.DeploymentFieldConcurrencyLimit})
 		return clears, err
 	}
@@ -423,6 +431,24 @@ func equalParameters(a, b map[string]any) bool {
 	return reflect.DeepEqual(a, b)
 }
 
+// ownConcurrencyLimitID returns the ID of the deployment's own concurrency
+// limit, the one Prefect created for spec.deployment.concurrencyLimit, or ""
+// when it has none. The ID is in status.concurrencyLimitId. A status saved
+// before that field existed has no ID, so a limit named after the deployment,
+// as Prefect names the limits it creates, counts as its own if the last sync
+// set concurrencyLimit.
+func ownConcurrencyLimitID(deployment *prefectiov1.PrefectDeployment, remote *prefect.Deployment) string {
+	if id := deployment.Status.ConcurrencyLimitId; id != nil {
+		return *id
+	}
+	if remote != nil && remote.GlobalConcurrencyLimit != nil &&
+		remote.GlobalConcurrencyLimit.Name == "deployment:"+remote.ID &&
+		slices.Contains(deployment.Status.AppliedFields, prefect.DeploymentFieldConcurrencyLimit) {
+		return remote.GlobalConcurrencyLimit.ID
+	}
+	return ""
+}
+
 // syncFailed records why a sync failed and returns err so the request is
 // retried with backoff.
 func (r *PrefectDeploymentReconciler) syncFailed(ctx context.Context, deployment *prefectiov1.PrefectDeployment, reason string, err error) (ctrl.Result, error) {
@@ -486,7 +512,7 @@ func (r *PrefectDeploymentReconciler) handleDeletion(ctx context.Context, deploy
 			if err != nil {
 				return fmt.Errorf("reading deployment before deleting it: %w", err)
 			}
-			if remote != nil && prefect.SharesGlobalConcurrencyLimit(remote) {
+			if remote != nil && prefect.SharesGlobalConcurrencyLimit(remote, ownConcurrencyLimitID(deployment, remote)) {
 				if err := prefectClient.DetachGlobalConcurrencyLimit(ctx, *id); err != nil {
 					return fmt.Errorf("detaching global concurrency limit before deleting the deployment: %w", err)
 				}

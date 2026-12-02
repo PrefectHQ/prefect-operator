@@ -438,10 +438,11 @@ const DeploymentFieldConcurrencyOptions = "concurrencyOptions"
 const DeploymentFieldGlobalConcurrencyLimit = "globalConcurrencyLimit"
 
 // SharesGlobalConcurrencyLimit reports whether the deployment has a global
-// concurrency limit attached that is not its own. Prefect names a
-// deployment's own limit after it.
-func SharesGlobalConcurrencyLimit(d *Deployment) bool {
-	return d.GlobalConcurrencyLimit != nil && d.GlobalConcurrencyLimit.Name != "deployment:"+d.ID
+// concurrency limit attached other than its own limit, the one with ID
+// ownLimitID. An empty ownLimitID means the deployment has no own limit, so
+// any attached limit is shared.
+func SharesGlobalConcurrencyLimit(d *Deployment, ownLimitID string) bool {
+	return d.GlobalConcurrencyLimit != nil && (ownLimitID == "" || d.GlobalConcurrencyLimit.ID != ownLimitID)
 }
 
 // DetachGlobalConcurrencyLimit detaches a deployment from its global

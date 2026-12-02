@@ -6,7 +6,9 @@ import "reflect"
 // every operator-managed field of the desired spec, so the update call (which
 // deletes the deployment's future auto-scheduled runs) can be skipped.
 // Fields the spec omits are not sent in the update and are ignored here.
-func DeploymentUpToDate(remote *Deployment, desired *DeploymentSpec) bool {
+// ownLimitID is the ID of the deployment's own concurrency limit, as for
+// SharesGlobalConcurrencyLimit.
+func DeploymentUpToDate(remote *Deployment, desired *DeploymentSpec, ownLimitID string) bool {
 	if remote == nil || desired == nil {
 		return false
 	}
@@ -37,7 +39,7 @@ func DeploymentUpToDate(remote *Deployment, desired *DeploymentSpec) bool {
 	if desired.EnforceParameterSchema != nil && *desired.EnforceParameterSchema != remote.EnforceParameterSchema {
 		return false
 	}
-	if !concurrencyLimitMatches(remote, desired.ConcurrencyLimit) {
+	if !concurrencyLimitMatches(remote, desired.ConcurrencyLimit, ownLimitID) {
 		return false
 	}
 	if !globalConcurrencyLimitMatches(remote, desired.GlobalConcurrencyLimitID) {
@@ -74,11 +76,11 @@ func ptrMatches[T comparable](desired, remote *T) bool {
 
 // concurrencyLimitMatches reads the remote limit from
 // global_concurrency_limit.limit; the top-level field is deprecated and always null.
-func concurrencyLimitMatches(remote *Deployment, desired *int) bool {
+func concurrencyLimitMatches(remote *Deployment, desired *int, ownLimitID string) bool {
 	if desired == nil {
 		return true
 	}
-	if SharesGlobalConcurrencyLimit(remote) {
+	if SharesGlobalConcurrencyLimit(remote, ownLimitID) {
 		return false
 	}
 	if remote.GlobalConcurrencyLimit != nil {
@@ -105,7 +107,8 @@ func concurrencyOptionsMatch(remote, desired *ConcurrencyOptions) bool {
 // DeploymentClearsApplied reports whether every field pending a clear is
 // already at its default remotely; DeploymentUpToDate ignores unset fields,
 // so this keeps a pending clear from being skipped as "up to date".
-func DeploymentClearsApplied(remote *Deployment, clearFields []string) bool {
+// ownLimitID is as for DeploymentUpToDate.
+func DeploymentClearsApplied(remote *Deployment, clearFields []string, ownLimitID string) bool {
 	for _, f := range clearFields {
 		switch f {
 		case DeploymentFieldConcurrencyLimit:
@@ -117,7 +120,7 @@ func DeploymentClearsApplied(remote *Deployment, clearFields []string) bool {
 				return false
 			}
 		case DeploymentFieldGlobalConcurrencyLimit:
-			if SharesGlobalConcurrencyLimit(remote) {
+			if SharesGlobalConcurrencyLimit(remote, ownLimitID) {
 				return false
 			}
 		}

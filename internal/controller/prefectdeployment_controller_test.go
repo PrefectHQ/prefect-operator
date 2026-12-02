@@ -575,6 +575,92 @@ var _ = Describe("PrefectDeployment controller", func() {
 			Expect(kept).NotTo(BeNil())
 		})
 
+		It("Should detach a shared limit named after the deployment instead of deleting it", func() {
+			_, err := reconciler.Reconcile(ctx, reconcile.Request{NamespacedName: name})
+			Expect(err).NotTo(HaveOccurred())
+			Expect(k8sClient.Get(ctx, name, prefectDeployment)).To(Succeed())
+			id := *prefectDeployment.Status.Id
+
+			By("Attaching a shared limit that has the name Prefect gives a deployment's own limit")
+			lookalike := "deployment:" + id
+			lookalikeID := prefectAPI.AddConcurrencyLimit(lookalike, 3)
+			prefectDeployment.Spec.Deployment.GlobalConcurrencyLimit = &prefectiov1.PrefectGlobalConcurrencyLimit{Name: lookalike}
+			Expect(k8sClient.Update(ctx, prefectDeployment)).To(Succeed())
+			_, err = reconciler.Reconcile(ctx, reconcile.Request{NamespacedName: name})
+			Expect(err).NotTo(HaveOccurred())
+			Expect(k8sClient.Get(ctx, name, prefectDeployment)).To(Succeed())
+			Expect(prefectDeployment.Status.ConcurrencyLimitId).To(BeNil())
+
+			By("Deleting the PrefectDeployment")
+			Expect(k8sClient.Delete(ctx, prefectDeployment)).To(Succeed())
+			_, err = reconciler.Reconcile(ctx, reconcile.Request{NamespacedName: name})
+			Expect(err).NotTo(HaveOccurred())
+
+			remote, err := prefectClient.GetDeployment(ctx, id)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(remote).To(BeNil())
+			kept, err := prefectClient.GetGlobalConcurrencyLimit(ctx, lookalike)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(kept).To(HaveField("ID", lookalikeID))
+		})
+
+		It("Should detach a shared limit named after the deployment when it is removed from the spec", func() {
+			_, err := reconciler.Reconcile(ctx, reconcile.Request{NamespacedName: name})
+			Expect(err).NotTo(HaveOccurred())
+			Expect(k8sClient.Get(ctx, name, prefectDeployment)).To(Succeed())
+			id := *prefectDeployment.Status.Id
+			lookalike := "deployment:" + id
+			lookalikeID := prefectAPI.AddConcurrencyLimit(lookalike, 3)
+			prefectDeployment.Spec.Deployment.GlobalConcurrencyLimit = &prefectiov1.PrefectGlobalConcurrencyLimit{Name: lookalike}
+			Expect(k8sClient.Update(ctx, prefectDeployment)).To(Succeed())
+			_, err = reconciler.Reconcile(ctx, reconcile.Request{NamespacedName: name})
+			Expect(err).NotTo(HaveOccurred())
+
+			Expect(k8sClient.Get(ctx, name, prefectDeployment)).To(Succeed())
+			prefectDeployment.Spec.Deployment.GlobalConcurrencyLimit = nil
+			Expect(k8sClient.Update(ctx, prefectDeployment)).To(Succeed())
+			_, err = reconciler.Reconcile(ctx, reconcile.Request{NamespacedName: name})
+			Expect(err).NotTo(HaveOccurred())
+
+			remote, err := prefectClient.GetDeployment(ctx, id)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(remote.GlobalConcurrencyLimit).To(BeNil())
+			kept, err := prefectClient.GetGlobalConcurrencyLimit(ctx, lookalike)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(kept).To(HaveField("ID", lookalikeID))
+		})
+
+		It("Should recognize the own limit of a deployment synced before its ID was recorded", func() {
+			prefectAPI.AddConcurrencyLimit("shared", 3)
+			prefectDeployment.Spec.Deployment.ConcurrencyLimit = new(2)
+			Expect(k8sClient.Update(ctx, prefectDeployment)).To(Succeed())
+			_, err := reconciler.Reconcile(ctx, reconcile.Request{NamespacedName: name})
+			Expect(err).NotTo(HaveOccurred())
+
+			Expect(k8sClient.Get(ctx, name, prefectDeployment)).To(Succeed())
+			id := *prefectDeployment.Status.Id
+			remote, err := prefectClient.GetDeployment(ctx, id)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(prefectDeployment.Status.ConcurrencyLimitId).To(HaveValue(Equal(remote.GlobalConcurrencyLimit.ID)))
+
+			By("Removing the recorded ID, as in a status saved by an earlier operator version")
+			prefectDeployment.Status.ConcurrencyLimitId = nil
+			Expect(k8sClient.Status().Update(ctx, prefectDeployment)).To(Succeed())
+
+			By("Replacing the concurrency limit with a global one")
+			prefectDeployment.Spec.Deployment.ConcurrencyLimit = nil
+			prefectDeployment.Spec.Deployment.GlobalConcurrencyLimit = &prefectiov1.PrefectGlobalConcurrencyLimit{Name: "shared"}
+			Expect(k8sClient.Update(ctx, prefectDeployment)).To(Succeed())
+			_, err = reconciler.Reconcile(ctx, reconcile.Request{NamespacedName: name})
+			Expect(err).NotTo(HaveOccurred())
+
+			own, err := prefectClient.GetGlobalConcurrencyLimit(ctx, "deployment:"+id)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(own).To(BeNil(), "the deployment's own limit is not left behind")
+			Expect(k8sClient.Get(ctx, name, prefectDeployment)).To(Succeed())
+			Expect(prefectDeployment.Status.ConcurrencyLimitId).To(BeNil())
+		})
+
 		It("Should not sync if no changes are detected", func() {
 			By("Getting the initial state")
 			initialSpecHash := prefectDeployment.Status.SpecHash

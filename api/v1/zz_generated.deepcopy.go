@@ -681,6 +681,11 @@ func (in *PrefectDeploymentStatus) DeepCopyInto(out *PrefectDeploymentStatus) {
 		*out = make([]string, len(*in))
 		copy(*out, *in)
 	}
+	if in.ConcurrencyLimitId != nil {
+		in, out := &in.ConcurrencyLimitId, &out.ConcurrencyLimitId
+		*out = new(string)
+		**out = **in
+	}
 	if in.LastSyncTime != nil {
 		in, out := &in.LastSyncTime, &out.LastSyncTime
 		*out = (*in).DeepCopy()

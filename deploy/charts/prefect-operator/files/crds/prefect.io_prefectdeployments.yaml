@@ -538,6 +538,14 @@ spec:
                 items:
                   type: string
                 type: array
+              concurrencyLimitId:
+                description: |-
+                  ConcurrencyLimitId is the ID of the global concurrency limit that
+                  Prefect created for spec.deployment.concurrencyLimit. The operator
+                  clears or rewrites only this limit, and detaches any other limit
+                  attached to the deployment, so a limit that other deployments share is
+                  never deleted.
+                type: string
               conditions:
                 description: Conditions store the status conditions of the PrefectDeployment
                   instances

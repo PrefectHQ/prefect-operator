@@ -267,6 +267,14 @@ type PrefectDeploymentStatus struct {
 	// +optional
 	AppliedFields []string `json:"appliedFields,omitempty"`
 
+	// ConcurrencyLimitId is the ID of the global concurrency limit that
+	// Prefect created for spec.deployment.concurrencyLimit. The operator
+	// clears or rewrites only this limit, and detaches any other limit
+	// attached to the deployment, so a limit that other deployments share is
+	// never deleted.
+	// +optional
+	ConcurrencyLimitId *string `json:"concurrencyLimitId,omitempty"`
+
 	// LastSyncTime is the last time the deployment was synced with Prefect
 	// +optional
 	LastSyncTime *metav1.Time `json:"lastSyncTime,omitempty"`

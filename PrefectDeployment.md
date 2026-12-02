@@ -1089,6 +1089,17 @@ value.<br/>
         </td>
         <td>false</td>
       </tr><tr>
+        <td><b>concurrencyLimitId</b></td>
+        <td>string</td>
+        <td>
+          ConcurrencyLimitId is the ID of the global concurrency limit that
+Prefect created for spec.deployment.concurrencyLimit. The operator
+clears or rewrites only this limit, and detaches any other limit
+attached to the deployment, so a limit that other deployments share is
+never deleted.<br/>
+        </td>
+        <td>false</td>
+      </tr><tr>
         <td><b><a href="#prefectdeploymentstatusconditionsindex">conditions</a></b></td>
         <td>[]object</td>
         <td>
