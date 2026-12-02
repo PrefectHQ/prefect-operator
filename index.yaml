@@ -2,6 +2,35 @@ apiVersion: v1
 entries:
   prefect-operator:
   - apiVersion: v2
+    appVersion: e57e10c
+    created: "2026-12-02T14:57:45.751589796Z"
+    dependencies:
+    - name: common
+      repository: https://charts.bitnami.com/bitnami
+      tags:
+      - bitnami-common
+      version: 2.41.0
+    description: Prefect Operator application bundle
+    digest: 818cff5d077118c30d54ffde2f8c8af4259dd0c358e8292695957a5cfec36f04
+    home: https://github.com/PrefectHQ
+    kubeVersion: '>=1.30.0-0'
+    maintainers:
+    - email: jamie@prefect.io
+      name: jamiezieziula
+    - email: jimi@prefect.io
+      name: jimid27
+    - email: edward@prefect.io
+      name: parkedwards
+    - email: mitchell@prefect.io
+      name: mitchnielsen
+    name: prefect-operator
+    sources:
+    - https://github.com/PrefectHQ/prefect-operator
+    type: application
+    urls:
+    - https://prefecthq.github.io/prefect-operator/charts/prefect-operator-2026.12.2145733-dev.tgz
+    version: 2026.12.2145733-dev
+  - apiVersion: v2
     appVersion: 0c870be
     created: "2026-12-02T03:07:41.76752227Z"
     dependencies:
@@ -4767,4 +4796,4 @@ entries:
     urls:
     - https://prefecthq.github.io/prefect-operator/charts/prefect-operator-2024.9.15203739.tgz
     version: 2024.9.15203739
-generated: "2026-12-02T03:07:41.764283887Z"
+generated: "2026-12-02T14:57:45.746746968Z"
