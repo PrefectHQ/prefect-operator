@@ -36,6 +36,7 @@ const (
 	createSchedulesRoute  = "POST /deployments/{id}/schedules"
 	updateDeploymentRoute = "PATCH /deployments/{id}"
 	readDeploymentRoute   = "GET /deployments/{id}"
+	deleteLimitRoute      = "DELETE /v2/concurrency_limits/{id_or_name}"
 )
 
 var _ = Describe("PrefectDeployment controller", func() {
@@ -477,6 +478,137 @@ var _ = Describe("PrefectDeployment controller", func() {
 			shared, err := prefectClient.GetGlobalConcurrencyLimit(ctx, "shared")
 			Expect(err).NotTo(HaveOccurred())
 			Expect(shared).To(And(HaveField("ID", sharedID), HaveField("Limit", 3)))
+		})
+
+		Context("when a sync moves the deployment between limits", func() {
+			var (
+				sharedID string
+				id       string
+			)
+			reconcileOnce := func() error {
+				_, err := reconciler.Reconcile(ctx, reconcile.Request{NamespacedName: name})
+				return err
+			}
+			remoteLimit := func() *prefect.GlobalConcurrencyLimit {
+				remote, err := prefectClient.GetDeployment(ctx, id)
+				Expect(err).NotTo(HaveOccurred())
+				return remote.GlobalConcurrencyLimit
+			}
+			limitNamed := func(limitName string) *prefect.GlobalConcurrencyLimit {
+				limit, err := prefectClient.GetGlobalConcurrencyLimit(ctx, limitName)
+				Expect(err).NotTo(HaveOccurred())
+				return limit
+			}
+			updateSpec := func(concurrencyLimit *int, global *prefectiov1.PrefectGlobalConcurrencyLimit) {
+				Expect(k8sClient.Get(ctx, name, prefectDeployment)).To(Succeed())
+				prefectDeployment.Spec.Deployment.ConcurrencyLimit = concurrencyLimit
+				prefectDeployment.Spec.Deployment.GlobalConcurrencyLimit = global
+				Expect(k8sClient.Update(ctx, prefectDeployment)).To(Succeed())
+			}
+			forceResync := func() {
+				Expect(k8sClient.Get(ctx, name, prefectDeployment)).To(Succeed())
+				prefectDeployment.Status.LastSyncTime = &metav1.Time{Time: time.Now().Add(-2 * testResyncInterval)}
+				Expect(k8sClient.Status().Update(ctx, prefectDeployment)).To(Succeed())
+			}
+			shared := &prefectiov1.PrefectGlobalConcurrencyLimit{Name: "shared"}
+
+			BeforeEach(func() {
+				sharedID = prefectAPI.AddConcurrencyLimit("shared", 3)
+				Expect(reconcileOnce()).To(Succeed())
+				Expect(k8sClient.Get(ctx, name, prefectDeployment)).To(Succeed())
+				id = *prefectDeployment.Status.Id
+			})
+
+			It("Should keep the deployment's own limit when the update that attaches a shared limit fails", func() {
+				updateSpec(new(2), nil)
+				Expect(reconcileOnce()).To(Succeed())
+				ownID := remoteLimit().ID
+
+				By("Failing the update that attaches the shared limit")
+				updateSpec(nil, shared)
+				prefectAPI.FailMatching(updateDeploymentRoute, http.StatusConflict, func(body map[string]any) bool {
+					return body["global_concurrency_limit_id"] != nil
+				})
+				Expect(reconcileOnce()).NotTo(Succeed())
+				Expect(remoteLimit()).To(And(HaveField("ID", ownID), HaveField("Limit", 2)))
+
+				By("Retrying once Prefect accepts the update")
+				prefectAPI.ClearFailures()
+				Expect(reconcileOnce()).To(Succeed())
+				Expect(remoteLimit()).To(HaveField("ID", sharedID))
+				Expect(limitNamed("deployment:"+id)).To(BeNil(), "the deployment's own limit is not left behind")
+				Expect(k8sClient.Get(ctx, name, prefectDeployment)).To(Succeed())
+				Expect(prefectDeployment.Status.ConcurrencyLimitId).To(BeNil())
+			})
+
+			It("Should keep the shared limit attached when the update that sets a concurrency limit fails", func() {
+				updateSpec(nil, shared)
+				Expect(reconcileOnce()).To(Succeed())
+
+				By("Failing the update that sets the concurrency limit")
+				updateSpec(new(2), nil)
+				prefectAPI.FailMatching(updateDeploymentRoute, http.StatusConflict, func(body map[string]any) bool {
+					return body["concurrency_limit"] != nil
+				})
+				Expect(reconcileOnce()).NotTo(Succeed())
+				Expect(remoteLimit()).To(HaveField("ID", sharedID))
+
+				By("Retrying once Prefect accepts the update")
+				prefectAPI.ClearFailures()
+				Expect(reconcileOnce()).To(Succeed())
+				Expect(remoteLimit()).To(And(HaveField("Name", "deployment:"+id), HaveField("Limit", 2)))
+				Expect(limitNamed("shared")).To(HaveField("Limit", 3))
+			})
+
+			It("Should retry deleting the deployment's own limit after attaching a shared one", func() {
+				updateSpec(new(2), nil)
+				Expect(reconcileOnce()).To(Succeed())
+				ownID := remoteLimit().ID
+
+				By("Failing the delete of the detached own limit")
+				updateSpec(nil, shared)
+				prefectAPI.Fail(deleteLimitRoute, http.StatusInternalServerError)
+				Expect(reconcileOnce()).NotTo(Succeed())
+				Expect(remoteLimit()).To(HaveField("ID", sharedID))
+				Expect(limitNamed("deployment:" + id)).NotTo(BeNil())
+				Expect(k8sClient.Get(ctx, name, prefectDeployment)).To(Succeed())
+				Expect(prefectDeployment.Status.ConcurrencyLimitId).To(HaveValue(Equal(ownID)))
+
+				By("Retrying on a sync that does not update the deployment")
+				prefectAPI.ClearFailures()
+				forceResync()
+				updates := prefectAPI.Calls(updateDeploymentRoute)
+				Expect(reconcileOnce()).To(Succeed())
+				Expect(prefectAPI.Calls(updateDeploymentRoute)).To(Equal(updates))
+				Expect(limitNamed("deployment:" + id)).To(BeNil())
+				Expect(k8sClient.Get(ctx, name, prefectDeployment)).To(Succeed())
+				Expect(prefectDeployment.Status.ConcurrencyLimitId).To(BeNil())
+			})
+
+			It("Should restore the deployment's own limit after a shared limit is attached outside the operator", func() {
+				updateSpec(new(2), nil)
+				Expect(reconcileOnce()).To(Succeed())
+				_, err := prefectClient.UpdateDeployment(ctx, id, &prefect.DeploymentSpec{GlobalConcurrencyLimitID: &sharedID}, nil)
+				Expect(err).NotTo(HaveOccurred())
+
+				forceResync()
+				Expect(reconcileOnce()).To(Succeed())
+				Expect(remoteLimit()).To(And(HaveField("Name", "deployment:"+id), HaveField("Limit", 2)))
+				Expect(limitNamed("shared")).To(And(HaveField("ID", sharedID), HaveField("Limit", 3)))
+			})
+
+			It("Should delete the deployment's detached own limit with the deployment", func() {
+				updateSpec(new(2), nil)
+				Expect(reconcileOnce()).To(Succeed())
+				_, err := prefectClient.UpdateDeployment(ctx, id, &prefect.DeploymentSpec{GlobalConcurrencyLimitID: &sharedID}, nil)
+				Expect(err).NotTo(HaveOccurred())
+
+				Expect(k8sClient.Get(ctx, name, prefectDeployment)).To(Succeed())
+				Expect(k8sClient.Delete(ctx, prefectDeployment)).To(Succeed())
+				Expect(reconcileOnce()).To(Succeed())
+				Expect(limitNamed("deployment:" + id)).To(BeNil())
+				Expect(limitNamed("shared")).To(HaveField("ID", sharedID))
+			})
 		})
 
 		It("Should keep a shared limit that is attached when the concurrency limit is removed", func() {

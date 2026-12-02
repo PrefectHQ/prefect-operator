@@ -114,6 +114,13 @@ var contractCalls = []contractCall{
 		},
 		on404: returnsNil,
 	},
+	{
+		name: "DeleteGlobalConcurrencyLimit", method: http.MethodDelete, path: "/v2/concurrency_limits/limit-1",
+		call: func(ctx context.Context, c *Client) (any, error) {
+			return noResult(c.DeleteGlobalConcurrencyLimit(ctx, "limit-1"))
+		},
+		on404: succeeds,
+	},
 
 	// Deployment schedules
 	{

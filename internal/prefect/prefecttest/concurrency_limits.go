@@ -42,3 +42,21 @@ func (s *Server) readConcurrencyLimit(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, limit)
 }
+
+// deleteConcurrencyLimit deletes a limit and detaches it from the deployments
+// it is attached to, as Prefect's foreign key does with ON DELETE SET NULL.
+func (s *Server) deleteConcurrencyLimit(w http.ResponseWriter, r *http.Request) {
+	limit := s.findConcurrencyLimit(r.PathValue("id_or_name"))
+	if limit == nil {
+		writeError(w, http.StatusNotFound, "Concurrency Limit not found")
+		return
+	}
+	id := limit["id"].(string)
+	delete(s.concurrencyLimits, id)
+	for _, deployment := range s.deployments {
+		if attached, ok := deployment["global_concurrency_limit"].(object); ok && attached["id"] == id {
+			deployment["global_concurrency_limit"] = nil
+		}
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
