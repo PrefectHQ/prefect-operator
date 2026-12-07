@@ -4,7 +4,7 @@ import (
 	"strings"
 )
 
-const DEFAULT_PREFECT_VERSION = "3.9.5"
+const DEFAULT_PREFECT_VERSION = "3.9.6"
 const DEFAULT_PREFECT_IMAGE = "prefecthq/prefect:" + DEFAULT_PREFECT_VERSION + "-python3.12"
 
 func VersionFromImage(image string) string {
