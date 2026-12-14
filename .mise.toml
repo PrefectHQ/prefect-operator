@@ -1,7 +1,7 @@
 [tools]
 actionlint = "1.7.12"
 ginkgo = "2.37.0"
-golang = '1.27.4'
+golang = '1.27.5'
 golangci-lint = "2.16.0"
 "go:golang.org/x/tools/cmd/goimports" = "0.54.0"
 "github:fybrik/crdoc" = "0.6.4"
