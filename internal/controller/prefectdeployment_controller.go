@@ -5,7 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"regexp"
 	"slices"
+	"strings"
 	"time"
 
 	corev1 "k8s.io/api/core/v1"
@@ -450,7 +452,7 @@ func scheduleNeedsUpdate(current, desired prefect.DeploymentSchedule) bool {
 		return true
 	}
 	return !equalPtr(c.Cron, d.Cron) ||
-		!equalPtr(c.RRule, d.RRule) ||
+		!equalRRule(c.RRule, d.RRule) ||
 		!equalPtr(c.Interval, d.Interval) ||
 		!equalPtr(c.Timezone, d.Timezone) ||
 		!equalPtr(c.DayOr, d.DayOr) ||
@@ -458,6 +460,23 @@ func scheduleNeedsUpdate(current, desired prefect.DeploymentSchedule) bool {
 		!equalPtr(current.MaxScheduledRuns, desired.MaxScheduledRuns) ||
 		!equalParameters(current.Parameters, desired.Parameters)
 }
+
+// equalRRule ignores the DTSTART line that Prefect puts before an rrule that
+// has none. It is 2020-01-01, or a recent time for a rule that repeats every
+// few minutes or seconds.
+func equalRRule(current, desired *string) bool {
+	if current == nil || desired == nil {
+		return current == desired
+	}
+	dtstart, rule, found := strings.Cut(*current, "\n")
+	if found && rule == *desired && !strings.Contains(strings.ToUpper(rule), "DTSTART") &&
+		(dtstart == "DTSTART:20200101T000000" || highFrequencyRRule.MatchString(rule)) {
+		return true
+	}
+	return *current == *desired
+}
+
+var highFrequencyRRule = regexp.MustCompile(`(?i)FREQ=(MINUTELY|SECONDLY)`)
 
 func equalPtr[T comparable](a, b *T) bool {
 	if a == nil || b == nil {

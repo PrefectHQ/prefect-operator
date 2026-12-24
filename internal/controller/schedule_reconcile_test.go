@@ -291,6 +291,33 @@ var _ = Describe("PrefectDeployment schedule reconciliation", func() {
 			prefect.DeploymentSchedule{Schedule: prefect.Schedule{Interval: newFloat(3600), AnchorDate: newTime(anchor.Add(time.Hour))}}, true),
 		Entry("an unchanged rrule schedule", storedRRule,
 			prefect.DeploymentSchedule{Schedule: prefect.Schedule{RRule: newString("FREQ=DAILY")}}, false),
+		Entry("an unchanged rrule that Prefect added a DTSTART to",
+			prefect.DeploymentSchedule{
+				Active: newBool(true),
+				Schedule: prefect.Schedule{
+					RRule:    newString("DTSTART:20200101T000000\nFREQ=DAILY"),
+					Timezone: newString("UTC"),
+				},
+			},
+			prefect.DeploymentSchedule{Schedule: prefect.Schedule{RRule: newString("FREQ=DAILY")}}, false),
+		Entry("an unchanged minutely rrule that Prefect added a recent DTSTART to",
+			prefect.DeploymentSchedule{
+				Active: newBool(true),
+				Schedule: prefect.Schedule{
+					RRule:    newString("DTSTART:20261224T190000\nRRULE:FREQ=MINUTELY;INTERVAL=5"),
+					Timezone: newString("UTC"),
+				},
+			},
+			prefect.DeploymentSchedule{Schedule: prefect.Schedule{RRule: newString("RRULE:FREQ=MINUTELY;INTERVAL=5")}}, false),
+		Entry("an rrule whose own DTSTART was removed",
+			prefect.DeploymentSchedule{
+				Active: newBool(true),
+				Schedule: prefect.Schedule{
+					RRule:    newString("DTSTART:20260105T090000\nRRULE:FREQ=WEEKLY;INTERVAL=2"),
+					Timezone: newString("UTC"),
+				},
+			},
+			prefect.DeploymentSchedule{Schedule: prefect.Schedule{RRule: newString("RRULE:FREQ=WEEKLY;INTERVAL=2")}}, true),
 		Entry("a changed rrule", storedRRule,
 			prefect.DeploymentSchedule{Schedule: prefect.Schedule{RRule: newString("FREQ=WEEKLY")}}, true),
 	)
