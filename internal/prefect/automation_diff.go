@@ -9,7 +9,8 @@ import (
 // AutomationUpToDate reports whether the remote automation already matches
 // every operator-managed field of the desired spec, so the update PUT (which
 // resets the trigger's ID and therefore its proactive state) can be skipped.
-// Remote-only fields (trigger IDs, server defaults) are ignored.
+// Remote-only fields (trigger IDs, server defaults) are ignored, except inside
+// the free-form objects that only the user fills.
 func AutomationUpToDate(remote *Automation, desired *AutomationSpec) bool {
 	if remote == nil || desired == nil {
 		return false
@@ -35,11 +36,34 @@ func actionsMatch(desired, remote []map[string]any) bool {
 		return false
 	}
 	for i := range desired {
-		if !subsetMatches(normalizeJSON(desired[i]), normalizeJSON(remote[i])) {
+		d, r := normalizeJSON(desired[i]), normalizeJSON(remote[i])
+		if !subsetMatches(d, r) || !freeFormMatches(d, r, keyParameters, keyJobVariables) {
 			return false
 		}
 	}
 	return true
+}
+
+// freeFormMatches compares the objects under keys exactly. The server stores
+// them as they were sent, so a key that only the remote has was removed from
+// the spec or added outside it. A missing object equals an empty one.
+func freeFormMatches(desired, remote any, keys ...string) bool {
+	d, _ := desired.(map[string]any)
+	r, _ := remote.(map[string]any)
+	for _, k := range keys {
+		if isEmptyObject(d[k]) && isEmptyObject(r[k]) {
+			continue
+		}
+		if !reflect.DeepEqual(d[k], r[k]) {
+			return false
+		}
+	}
+	return true
+}
+
+func isEmptyObject(v any) bool {
+	m, ok := v.(map[string]any)
+	return v == nil || (ok && len(m) == 0)
 }
 
 // unorderedTriggerKeys are event-trigger fields that the server stores as sets.
@@ -54,6 +78,9 @@ func triggerMatches(desired, remote any) bool {
 	}
 	r, ok := remote.(map[string]any)
 	if !ok {
+		return false
+	}
+	if !freeFormMatches(d, r, keyMatch, keyMatchRelated) {
 		return false
 	}
 	isEventTrigger := d[keyType] == triggerTypeEvent
