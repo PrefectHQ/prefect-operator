@@ -20,6 +20,10 @@ const (
 	keyMatch        = "match"
 	keyMatchRelated = "match_related"
 	keyTriggers     = "triggers"
+	// keyParameters/keyJobVariables are action payload keys shared by the
+	// convert and diff layers.
+	keyParameters   = "parameters"
+	keyJobVariables = "job_variables"
 	// keyAfter/keyExpect/keyForEach are the set-typed event-trigger keys: the
 	// server stores them as sets, so the diff layer compares them unordered.
 	keyAfter   = "after"
@@ -300,14 +304,14 @@ func buildAction(a prefectiov1.PrefectAutomationAction, deploymentIDs map[string
 		if err != nil {
 			return nil, fmt.Errorf("action parameters: %w", err)
 		}
-		m["parameters"] = params
+		m[keyParameters] = params
 	}
 	if a.JobVariables != nil {
 		jv, err := rawToMap(a.JobVariables)
 		if err != nil {
 			return nil, fmt.Errorf("action job_variables: %w", err)
 		}
-		m["job_variables"] = jv
+		m[keyJobVariables] = jv
 	}
 	return m, nil
 }

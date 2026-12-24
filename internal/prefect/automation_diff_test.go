@@ -170,6 +170,51 @@ func TestAutomationUpToDate(t *testing.T) {
 		}
 	})
 
+	t.Run("detects a key removed from a free-form object", func(t *testing.T) {
+		spec := zombieSpec()
+		spec.Actions = []map[string]any{{
+			keyType:         actionTypeRunDeployment,
+			keyParameters:   map[string]any{"kept": "a"},
+			keyJobVariables: map[string]any{"cpu": "1"},
+		}}
+		tests := map[string]func(*Automation) map[string]any{
+			keyParameters:   func(a *Automation) map[string]any { return a.Actions[0] },
+			keyJobVariables: func(a *Automation) map[string]any { return a.Actions[0] },
+			keyMatch:        func(a *Automation) map[string]any { return a.Trigger },
+			keyMatchRelated: func(a *Automation) map[string]any { return a.Trigger },
+		}
+		for key, parent := range tests {
+			t.Run(key, func(t *testing.T) {
+				remote := remoteFromSpec(t, spec)
+				parent(remote)[key].(map[string]any)["removed"] = "b"
+				if AutomationUpToDate(remote, spec) {
+					t.Fatalf("up to date = true with an extra key in the remote %s; want false", key)
+				}
+			})
+		}
+	})
+
+	t.Run("detects parameters removed from an action", func(t *testing.T) {
+		spec := zombieSpec()
+		remote := remoteFromSpec(t, spec)
+		remote.Actions[0][keyParameters] = map[string]any{"removed": "b"}
+		if AutomationUpToDate(remote, spec) {
+			t.Fatal("up to date = true with parameters that the spec no longer has; want false")
+		}
+	})
+
+	t.Run("matches when the server returns null or empty for unset parameters", func(t *testing.T) {
+		for _, unset := range []any{nil, map[string]any{}} {
+			spec := zombieSpec()
+			remote := remoteFromSpec(t, spec)
+			remote.Actions[0][keyParameters] = unset
+			remote.Actions[0][keyJobVariables] = unset
+			if !AutomationUpToDate(remote, spec) {
+				t.Fatalf("up to date = false with unset parameters returned as %v; want true", unset)
+			}
+		}
+	})
+
 	t.Run("nil desired action lists match empty remote lists", func(t *testing.T) {
 		spec := zombieSpec()
 		remote := remoteFromSpec(t, spec)
