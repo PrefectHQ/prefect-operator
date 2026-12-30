@@ -482,6 +482,9 @@ func equalParameters(a, b map[string]any) bool {
 //
 //   - The status was saved before status.concurrencyLimitId existed, and the
 //     last sync set concurrencyLimit.
+//   - The spec sets concurrencyLimit (for example after a lost status write
+//     following a shared-to-own switch, or on a resource last synced before
+//     status.appliedFields existed).
 //   - The sync adopted remote, a deployment that already existed in Prefect
 //     with the spec's flow and name. Status from another deployment does not
 //     apply to it.
@@ -498,7 +501,7 @@ func ownConcurrencyLimitID(deployment *prefectiov1.PrefectDeployment, remote *pr
 	if global := deployment.Spec.Deployment.GlobalConcurrencyLimit; global != nil && global.Name == remote.GlobalConcurrencyLimit.Name {
 		return ""
 	}
-	if adopted || slices.Contains(deployment.Status.AppliedFields, prefect.DeploymentFieldConcurrencyLimit) {
+	if adopted || deployment.Spec.Deployment.ConcurrencyLimit != nil || slices.Contains(deployment.Status.AppliedFields, prefect.DeploymentFieldConcurrencyLimit) {
 		return remote.GlobalConcurrencyLimit.ID
 	}
 	return ""

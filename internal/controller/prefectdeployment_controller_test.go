@@ -643,6 +643,49 @@ var _ = Describe("PrefectDeployment controller", func() {
 				Expect(limitNamed("deployment:" + id)).To(BeNil())
 				Expect(limitNamed("shared")).To(HaveField("ID", sharedID))
 			})
+
+			It("Should recover after a lost status write following a shared-to-own switch", func() {
+				updateSpec(nil, shared)
+				Expect(reconcileOnce()).To(Succeed())
+
+				By("Switching to an own concurrency limit and losing the status write")
+				updateSpec(new(2), nil)
+				Expect(reconcileOnce()).To(Succeed())
+				ownID := remoteLimit().ID
+
+				Expect(k8sClient.Get(ctx, name, prefectDeployment)).To(Succeed())
+				prefectDeployment.Status.ConcurrencyLimitId = nil
+				prefectDeployment.Status.AppliedFields = []string{prefect.DeploymentFieldGlobalConcurrencyLimit}
+				prefectDeployment.Status.ObservedGeneration = 0
+				Expect(k8sClient.Status().Update(ctx, prefectDeployment)).To(Succeed())
+
+				By("Reconciling again without 409ing on the existing deployment limit")
+				Expect(reconcileOnce()).To(Succeed())
+				Expect(remoteLimit()).To(And(HaveField("ID", ownID), HaveField("Name", "deployment:"+id), HaveField("Limit", 2)))
+				Expect(k8sClient.Get(ctx, name, prefectDeployment)).To(Succeed())
+				Expect(prefectDeployment.Status.ConcurrencyLimitId).To(HaveValue(Equal(ownID)))
+				Expect(prefectDeployment.Status.AppliedFields).To(ConsistOf(prefect.DeploymentFieldConcurrencyLimit))
+			})
+
+			It("Should update the own limit of a deployment synced before appliedFields existed", func() {
+				updateSpec(new(2), nil)
+				Expect(reconcileOnce()).To(Succeed())
+				ownID := remoteLimit().ID
+
+				By("Clearing concurrencyLimitId and appliedFields, as on a pre-v0.17 resource")
+				Expect(k8sClient.Get(ctx, name, prefectDeployment)).To(Succeed())
+				prefectDeployment.Status.ConcurrencyLimitId = nil
+				prefectDeployment.Status.AppliedFields = nil
+				Expect(k8sClient.Status().Update(ctx, prefectDeployment)).To(Succeed())
+
+				By("Updating the concurrency limit without 409ing")
+				updateSpec(new(3), nil)
+				Expect(reconcileOnce()).To(Succeed())
+				Expect(remoteLimit()).To(And(HaveField("ID", ownID), HaveField("Name", "deployment:"+id), HaveField("Limit", 3)))
+				Expect(k8sClient.Get(ctx, name, prefectDeployment)).To(Succeed())
+				Expect(prefectDeployment.Status.ConcurrencyLimitId).To(HaveValue(Equal(ownID)))
+				Expect(prefectDeployment.Status.AppliedFields).To(ConsistOf(prefect.DeploymentFieldConcurrencyLimit))
+			})
 		})
 
 		It("Should keep a shared limit that is attached when the concurrency limit is removed", func() {
